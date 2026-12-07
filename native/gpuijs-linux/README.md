@@ -127,7 +127,7 @@ native/gpuijs-linux/run-guided-demo.sh
 
 The script creates a disposable repository with a complex TypeScript diff, starts the backend and native harness, announces each step in the terminal, and uses real platform input to validate diff rendering/scrolling, History/Changes tabs, Create Branch submission and checkout, Preferences, panel resizing, typing, selection, copy, cut and paste. It emits machine-readable JSON and exits nonzero if a check fails, so agents can use the same command without watching the video.
 
-To record the X11 screen automatically while the demo runs:
+To record the demo automatically while it runs (cropped to the gpuijs window when `xdotool` is available, otherwise the full X11 screen):
 
 ```sh
 GPUIJS_GUIDED_RECORD=/tmp/gpuijs-guided-demo.mp4 \
