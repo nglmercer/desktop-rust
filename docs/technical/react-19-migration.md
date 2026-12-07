@@ -6,6 +6,8 @@ This branch implements the direct migration to React 19: dependencies and types 
 
 All legacy `componentWillMount`, `componentWillReceiveProps` and `componentWillUpdate` implementations have been migrated to constructors, `componentDidMount`, `componentDidUpdate` or `getSnapshotBeforeUpdate` as appropriate. `<StrictMode>` is enabled in development; transition compatibility, render-time updates, constructor-time side effects and asynchronous mount/unmount races exposed by that validation have been fixed. The latter included terminal initialization and side-by-side syntax highlighting, both now validated end-to-end in gpuijs.
 
+The final Linux gpuijs validation used real platform-level input through the gpuijs benchmark socket: a complex virtualized TypeScript diff rendered with syntax tokens and scrolled by wheel input, the Create Branch dialog opened with focus inside it and closed with Escape, the first resizable panel changed width under pointer drag, and a native commit input passed type/select-all/copy/cut/paste. Page zoom, simple SVG masks and forwarded deep links were validated in the same React 19 production-renderer harness.
+
 ## Original proposal
 
 ## Why now
@@ -99,7 +101,7 @@ Exit criteria: full test suite plus manual smoke matrix passes on WebView and gp
 | Risk | Severity | Mitigation |
 |---|---|---|
 | Virtualized list regressions | Medium/low | full tests plus gpuijs real-pointer selection and wheel-scroll smoke passed |
-| Focus/scroll timing changes under createRoot | Medium | initial list selection/scrolling validated; continue manual dialog matrix before cross-platform release |
+| Focus/scroll timing changes under createRoot | Medium/low | Linux dialog/focus, virtual-list, wheel-scroll and resize input validated in gpuijs; cross-platform WebView validation remains separate |
 | Legacy lifecycle semantic changes | Medium/high | grouped migration with focused tests |
 | React type migration creates broad compile noise | Medium | fix types before behavior work |
 | xterm/CodeMirror DOM assumptions | Low/medium | xterm hook output and CodeMirror syntax highlighting validated in gpuijs; interactive terminal input remains outside the React migration scope |
