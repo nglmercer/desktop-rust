@@ -4,7 +4,6 @@ set -euo pipefail
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$root"
 
-gpuijs_bin=${GPUIJS_BIN:-$root/../gpuijs/target/debug/gpuijs}
 desktop_rs=${DESKTOP_RS:-$root/rust/target/debug/desktop-rs}
 port=${GPUIJS_DESKTOP_PORT:-9427}
 bench_sock=${GPUIJS_BENCH_SOCKET:-/tmp/gpuijs-guided-bench-$(id -u).sock}
@@ -34,13 +33,18 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
 fi
 
 missing=()
-[[ -x $gpuijs_bin ]] || missing+=("gpuijs binary: $gpuijs_bin")
 [[ -x $desktop_rs ]] || missing+=("desktop-rs binary: $desktop_rs")
 [[ -f out/vite-dist/index.html ]] || missing+=("renderer build: out/vite-dist/index.html")
 if ((${#missing[@]})); then
   printf 'Missing required build artifact:\n' >&2
   printf '  %s\n' "${missing[@]}" >&2
-  printf '\nBuild desktop-rust and gpuijs first; see native/gpuijs-linux/README.md.\n' >&2
+  printf '\nBuild desktop-rust first; the gpuijs host is installed automatically afterward.\n' >&2
+  exit 2
+fi
+
+gpuijs_bin=$(native/gpuijs-linux/ensure-host.sh)
+if [[ ! -x $gpuijs_bin ]]; then
+  printf 'gpuijs host is not executable: %s\n' "$gpuijs_bin" >&2
   exit 2
 fi
 
@@ -50,9 +54,6 @@ if find rust/crates/core/src rust/crates/bridge/src rust/crates/cli/src -type f 
 fi
 if find app/src app/styles -type f -newer out/vite-dist/index.html -print -quit 2>/dev/null | grep -q .; then
   stale+=("renderer bundle is older than app sources; run: pnpm vite:build")
-fi
-if [[ -d ${GPUIJS_REPO:-$root/../gpuijs}/src ]] && find "${GPUIJS_REPO:-$root/../gpuijs}/src" "${GPUIJS_REPO:-$root/../gpuijs}/js/src" -type f -newer "$gpuijs_bin" -print -quit 2>/dev/null | grep -q .; then
-  stale+=("gpuijs binary is older than gpuijs sources; rebuild it in ${GPUIJS_REPO:-$root/../gpuijs}")
 fi
 if ((${#stale[@]})); then
   printf '[guided-demo] warning: possibly stale build artifact:\n' >&2
@@ -145,12 +146,20 @@ if [[ -z $token ]]; then
 fi
 
 printf '[guided-demo] starting native gpuijs window\n'
+vulkan_env=()
+if [[ -n ${VK_ICD_FILENAMES:-} ]]; then
+  vulkan_env+=("VK_ICD_FILENAMES=$VK_ICD_FILENAMES")
+fi
+gpuijs_repo_env=()
+if [[ -n ${GPUIJS_REPO:-} ]]; then
+  gpuijs_repo_env+=("GPUIJS_REPO=$GPUIJS_REPO")
+fi
 env \
   DISPLAY="${DISPLAY:-:0}" \
   XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/xdg-runtime}" \
-  VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.x86_64.json}" \
   GPUIJS_BUN="${GPUIJS_BUN:-$(command -v bun || true)}" \
-  GPUIJS_REPO="${GPUIJS_REPO:-$root/../gpuijs}" \
+  "${vulkan_env[@]}" \
+  "${gpuijs_repo_env[@]}" \
   GPUIJS_AUTOPILOT_REPO="$repo" \
   GPUIJS_DATA_DIR="${GPUIJS_DATA_DIR:-$data_dir}" \
   GPUIJS_DESKTOP_PORT="$port" \

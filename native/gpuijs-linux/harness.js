@@ -112,7 +112,13 @@ process.once('exit', () => {
     unlinkSync(urlSocket)
   } catch {}
 })
-await import(moduleAt(gpuijsRepo, 'js/src/env.js'))
+let Window
+if (!process.env.GPUIJS_REPO && process.env.GPUIJS_EMBEDDED_BUNDLE) {
+  Window = (await import(moduleAt(process.env.GPUIJS_EMBEDDED_BUNDLE))).Window
+} else {
+  await import(moduleAt(gpuijsRepo, 'js/src/env.js'))
+  Window = (await import(moduleAt(gpuijsRepo, 'js/src/index.js'))).Window
+}
 if (process.env.GPUIJS_DEBUG_LISTENERS) {
   const add = document.addEventListener.bind(document)
   document.addEventListener = (type, listener, options) => {
@@ -120,8 +126,6 @@ if (process.env.GPUIJS_DEBUG_LISTENERS) {
     return add(type, listener, options)
   }
 }
-const { Window } = await import(moduleAt(gpuijsRepo, 'js/src/index.js'))
-
 const desktopPort = process.env.GPUIJS_DESKTOP_PORT ?? '9418'
 location.href = `http://127.0.0.1:${desktopPort}/#token=${process.env.GPUIJS_DESKTOP_TOKEN ?? ''}`
 const home = process.env.HOME ?? '/tmp'

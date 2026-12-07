@@ -65,7 +65,7 @@ The [Linux-support fork](https://github.com/nglmercer/gpuijs) contains local ups
 - browser-compatible modal-dialog treatment in the fixed top layer, including viewport centering when app classes such as `tooltip-host` provide their own `position` value;
 - benchmark hooks used only by the validation harness: selector queries, platform-level clicks/drag/wheel input, modified key events and scroll/focus/text/checked/disabled reporting.
 
-The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 skipped, 0 failed. The Rust suite also passes: 138 passed, 0 failed.
+The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 skipped, 0 failed. The Rust suite also passes: 159 passed, 0 failed.
 
 ## Remaining blockers and risks
 
@@ -76,47 +76,51 @@ The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 ski
 - **CSS gaps remain small but real**: accent-color, page zoom, the app's RTL ellipsis pattern and simple tinted SVG icon masks are covered, but `direction` is not full bidirectional layout support and mask support is not general alpha compositing or gradient masking.
 - React 16 through real ReactDOM remains an unsupported gpuijs configuration even though it now gets surprisingly far; the stacked React 19 migration removes that peer-version mismatch but still requires the Linux/DOM compatibility changes in the fork.
 - Advanced GPUI shader features (multi-stop gradients, group compositing, backdrop blur, filters) are incomplete on Linux.
+- The self-contained embedded host keeps the heavyweight `@napi-rs/canvas` native dependency external. Core desktop workflows do not use 2D canvas; use `GPUIJS_BIN` and `GPUIJS_REPO` with a full gpuijs checkout while developing canvas-specific gpuijs support.
 
 ## Run it
 
-Build desktop-rust so `out/vite-dist` exists, then build the Rust CLI. The CLI binary is `desktop-rs`; stale CLI artifacts can reject newer typed commit operations, so rebuild it after changing Rust sources:
+From the repository root:
 
 ```sh
-pnpm vite:build
-cargo build --locked -p desktop-cli
+pnpm start:gpui
 ```
 
-Clone the Linux-support fork beside this repository:
+That is the complete normal workflow. The launcher:
+
+1. builds the renderer and Rust backend when needed;
+2. installs the pinned Linux gpuijs host on first use with `cargo install --locked --debug --git https://github.com/nglmercer/gpuijs.git --rev a60c119cc141e899daef927b6bc63aef9ff623d2`;
+3. starts the backend on a free local port;
+4. opens the native gpuijs window.
+
+No gpuijs clone, patch application, manual token extraction, backend command, or Vulkan variable is required. The pinned host embeds the gpuijs JavaScript runtime, so Cargo is the only host installation step. It uses Cargo's faster debug profile and strips the installed binary, keeping the cached host small without a long release compile. Bun must still be installed because the host runs the JavaScript harness through Bun.
+
+To open a repository directly:
 
 ```sh
-git clone https://github.com/nglmercer/gpuijs ../gpuijs
-cd ../gpuijs
-bun install
-cargo build
-cd -
+pnpm start:gpui /path/to/repository
 ```
 
-Start the backend bridge:
+Useful overrides:
 
 ```sh
-nohup ./rust/target/debug/desktop-rs serve --empty --port 9418 >/tmp/desktop-rs-serve.log 2>&1 &
-token=$(sed -n 's/.*token=//p' /tmp/desktop-rs-serve.log | head -1)
+# Reuse the existing renderer/backend artifacts without rebuilding them.
+GPUIJS_SKIP_BUILD=1 pnpm start:gpui
+
+# Use a locally built gpuijs host while developing gpuijs itself.
+GPUIJS_BIN=../gpuijs/target/debug/gpuijs \
+GPUIJS_REPO=../gpuijs \
+  pnpm start:gpui
+
+# Override Vulkan or the backend port only when necessary.
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json \
+GPUIJS_DESKTOP_PORT=9418 \
+  pnpm start:gpui
 ```
 
-Run the native harness on X11 with a Vulkan driver (lavapipe works for smoke testing):
+The Linux host currently uses X11. On a Wayland session it runs through Xwayland when `DISPLAY` is available, as it is on a normal desktop session.
 
-```sh
-DISPLAY=${DISPLAY:-:0} \
-XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp/xdg-runtime} \
-VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
-GPUIJS_BUN=$(command -v bun) \
-GPUIJS_DESKTOP_TOKEN="$token" \
-../gpuijs/target/debug/gpuijs native/gpuijs-linux/harness.js
-```
-
-For repeatable evaluation, `GPUIJS_AUTOPILOT_REPO=/path/to/repo` skips onboarding and adds that repository automatically.
-
-For real-input validation, set `GPUIJS_BENCH_SOCKET=/tmp/gpuijs-bench.sock` when starting the harness, then run:
+For lower-level validation, set `GPUIJS_BENCH_SOCKET=/tmp/gpuijs-bench.sock` when starting the harness, then run:
 
 ```sh
 python3 native/gpuijs-linux/bench-validate.py /tmp/gpuijs-bench.sock
@@ -126,7 +130,7 @@ The validator expects the repository to contain a large TypeScript working-tree 
 
 ## Guided video validation demo
 
-For a slower, human-visible validation suitable for screen recording, use the guided demo after building desktop-rust and gpuijs:
+For a slower, human-visible validation suitable for screen recording, use the guided demo:
 
 ```sh
 native/gpuijs-linux/run-guided-demo.sh
