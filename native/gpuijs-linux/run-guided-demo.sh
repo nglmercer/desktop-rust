@@ -149,9 +149,29 @@ if [[ -n $record ]]; then
   fi
   dimensions=$(xdpyinfo 2>/dev/null | awk '!found && /dimensions/ { value = $2; found = 1 } END { print value }')
   dimensions=${dimensions:-1280x800}
-  printf '[guided-demo] recording X11 screen to %s\n' "$record"
+  input="${DISPLAY:-:0}"
+  window_id=
+  if command -v xdotool >/dev/null 2>&1; then
+    for _ in $(seq 1 30); do
+      window_id=$(xdotool search --pid "$harness_pid" 2>/dev/null | awk 'NR == 1 { print }' || true)
+      if [[ -z $window_id ]]; then
+        window_id=$(xdotool search --name 'GitHub Desktop (gpuijs native)' 2>/dev/null | awk 'NR == 1 { print }' || true)
+      fi
+      [[ -n $window_id ]] && break
+      sleep 0.1
+    done
+  fi
+  if [[ -n $window_id ]]; then
+    X=0; Y=0; WIDTH=1180; HEIGHT=760
+    eval "$(xdotool getwindowgeometry --shell "$window_id" 2>/dev/null)"
+    dimensions="${WIDTH}x${HEIGHT}"
+    input="${DISPLAY:-:0}+${X},${Y}"
+    printf '[guided-demo] recording gpuijs window (%sx%s at %s,%s) to %s\n' "$WIDTH" "$HEIGHT" "$X" "$Y" "$record"
+  else
+    printf '[guided-demo] recording full X11 screen to %s\n' "$record"
+  fi
   ffmpeg -hide_banner -loglevel error -y \
-    -f x11grab -video_size "$dimensions" -i "${DISPLAY:-:0}" \
+    -f x11grab -video_size "$dimensions" -i "$input" \
     -codec:v libx264 -preset veryfast -pix_fmt yuv420p "$record" \
     >/tmp/gpuijs-guided-ffmpeg.log 2>&1 &
   record_pid=$!
