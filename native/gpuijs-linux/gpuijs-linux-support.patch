@@ -495,7 +495,7 @@ index 9c2e060..5323042 100644
    play() {
      if (this.media.paused) {
 diff --git a/js/src/renderer.js b/js/src/renderer.js
-index 3634664..7be118b 100644
+index 3634664..20c9e61 100644
 --- a/js/src/renderer.js
 +++ b/js/src/renderer.js
 @@ -243,9 +243,9 @@ const escapeText = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace
@@ -989,7 +989,30 @@ index 3634664..7be118b 100644
        instances.set(inst.hid, inst);
        inst.wired = wire(inst);
        ops.push({ el: [inst.hid, type, inst.wired] });
-@@ -2066,7 +2127,7 @@ export function createRenderer(send, sheets) {
+@@ -1976,7 +2037,21 @@ export function createRenderer(send, sheets) {
+     if (msg.type === "benchQuery") {
+       const el = body.querySelectorAll(msg.selector)[msg.index ?? 0];
+       const r = el?.getBoundingClientRect();
+-      const rect = r ? { x: r.x, y: r.y, width: r.width, height: r.height, value: el.value ?? null } : null;
++      const active = globalThis.document?.activeElement;
++      const activeText = active ? `${active.tag ?? active.tagName ?? ""}${active.id ? "#" + active.id : ""}${active.className ? "." + String(active.className).trim().split(/\s+/).join(".") : ""}` : null;
++      const rect = r
++        ? {
++            x: r.x,
++            y: r.y,
++            width: r.width,
++            height: r.height,
++            value: el.value ?? null,
++            scrollTop: el.scrollTop ?? 0,
++            scrollHeight: el.scrollHeight ?? 0,
++            containsActive: active ? el.contains?.(active) === true : false,
++            active: activeText,
++          }
++        : null;
+       return send({ t: "bench", req: msg.req, rect });
+     }
+     if (msg.type === "benchSettle") return setTimeout(() => send({ t: "bench", req: msg.req }), 0);
+@@ -2066,7 +2141,7 @@ export function createRenderer(send, sheets) {
          // on Escape and move on arrow keys in their own onKeyDown. Fields report their own keys.
          const { t, id, type, ...init } = msg;
          const dom = Object.assign(new Event(type, { bubbles: true, cancelable: true }), init);
@@ -998,7 +1021,7 @@ index 3634664..7be118b 100644
          if (!el) {
            propagate(dom, body);
            return void keyDefault(msg, dom.defaultPrevented);
-@@ -2087,7 +2148,7 @@ export function createRenderer(send, sheets) {
+@@ -2087,7 +2162,7 @@ export function createRenderer(send, sheets) {
        // up to `document`, all before any effect React runs for it (Radix registers outside-press
        // listeners after opening). Cancelling in capture cancels for React too: Radix Select ignores
        // the release of the press that opened it that way.
@@ -1007,7 +1030,7 @@ index 3634664..7be118b 100644
        const dom = (types ?? []).map(([type, bubbles]) => newDomEvent(type, target, msg, bubbles));
        for (const e of dom) captureOutside(e);
        const event = fire(target, msg.type, msg, dom.some((e) => e.defaultPrevented));
-@@ -2104,7 +2165,7 @@ export function createRenderer(send, sheets) {
+@@ -2104,7 +2179,7 @@ export function createRenderer(send, sheets) {
    // The element under the pointer inside an <svg> at or below `node`: the host draws the svg as
    // one image and only knows its box, so the element is found by geometry. Null off any drawing.
    function svgTarget(node, x, y) {
@@ -1016,7 +1039,7 @@ index 3634664..7be118b 100644
      for (const svg of svgs.reverse()) {
        // The pointer can reach a drawing that nothing measured yet (the listener is its container):
        // its box is asked for and reported by the next frame. Laying out on the spot would block
-@@ -2129,16 +2190,16 @@ export function createRenderer(send, sheets) {
+@@ -2129,16 +2204,16 @@ export function createRenderer(send, sheets) {
      flush();
      const chain = (n) => {
        const out = [];
@@ -1036,7 +1059,7 @@ index 3634664..7be118b 100644
      if (prev) for (const type of ["pointerout", "mouseout"]) domEvent(type, prev, msg, true);
      for (const n of from.filter((n) => !to.includes(n))) {
        for (const type of ["pointerleave", "mouseleave"]) domEvent(type, n, msg, false);
-@@ -2247,14 +2308,14 @@ export function createRenderer(send, sheets) {
+@@ -2247,14 +2322,14 @@ export function createRenderer(send, sheets) {
    // A click's default actions for checkable inputs: one toggles itself, and a label clicks its
    // control (a radio hidden `sr-only` behind a styled dot) or focuses a text field.
    function activate(target) {
@@ -1054,7 +1077,7 @@ index 3634664..7be118b 100644
          const id = n.props.htmlFor;
          const control = id != null ? [...instances.values()].find((i) => i.props?.id === id) : subtree(n).find(LABELABLE);
          if (control && checkable(control)) {
-@@ -2264,7 +2325,7 @@ export function createRenderer(send, sheets) {
+@@ -2264,7 +2339,7 @@ export function createRenderer(send, sheets) {
          return;
        }
        // A button or link inside a label is what was clicked.
@@ -1063,7 +1086,7 @@ index 3634664..7be118b 100644
      }
    }
    function toggle(input) {
-@@ -2290,30 +2351,33 @@ export function createRenderer(send, sheets) {
+@@ -2290,30 +2365,33 @@ export function createRenderer(send, sheets) {
    // A key's default action once its listeners let it: Escape closes the topmost modal dialog.
    function keyDefault(msg, prevented) {
      if (prevented || editing.keydown(msg) || msg.key !== "Escape") return;
@@ -1312,6 +1335,147 @@ index 195d82a..8fe9f49 100644
    const el = canvas(2, 2);
    const gl = createWebGLContext(el, "webgl", { antialias: true });
    expect(gl.getContextAttributes().antialias).toBe(true);
+diff --git a/src/bench.rs b/src/bench.rs
+index f4379d3..df8ce99 100644
+--- a/src/bench.rs
++++ b/src/bench.rs
+@@ -66,9 +66,18 @@ pub enum Input {
+         y: f32,
+         dy: f32,
+     },
+-    /// One key typed: its key event, then its text into the focused field.
++    /// A left-button drag from `(x, y)` by `(dx, dy)`, with intermediate moves.
++    Drag {
++        x: f32,
++        y: f32,
++        dx: f32,
++        dy: f32,
++    },
++    /// One key typed: its key event, then its text into the focused field when printable.
+     Key {
+         text: String,
++        #[serde(default)]
++        modifiers: Modifiers,
+     },
+ }
+ 
+@@ -127,6 +136,24 @@ pub fn listen() -> Option<(UnboundedReceiver<Command>, Replies)> {
+     Some((rx, replies))
+ }
+ 
++impl Input {
++    /// Text the platform input handler inserts for this input, if any. Modified shortcuts and
++    /// named keys are key events only.
++    pub fn text_insertion(&self) -> Option<&str> {
++        match self {
++            Input::Key { text, modifiers }
++                if text.chars().count() == 1
++                    && !modifiers.control
++                    && !modifiers.alt
++                    && !modifiers.platform =>
++            {
++                Some(text)
++            }
++            _ => None,
++        }
++    }
++}
++
+ /// Sends `input` into the window as the platform would; `focused` is the text field typing goes
+ /// into. Returns when its timing starts: a click's at the release, as a browser's `click` event.
+ pub fn inject(
+@@ -135,10 +162,10 @@ pub fn inject(
+     window: &mut Window,
+     cx: &mut App,
+ ) -> Instant {
+-    let modifiers = Modifiers::default();
+     let mut start = Instant::now();
+     match *input {
+         Input::Move { x, y } => {
++            let modifiers = Modifiers::default();
+             window.simulate_platform_input(
+                 PlatformInput::MouseMove(MouseMoveEvent {
+                     position: point(px(x), px(y)),
+@@ -149,6 +176,7 @@ pub fn inject(
+             );
+         }
+         Input::Click { x, y } => {
++            let modifiers = Modifiers::default();
+             let position = point(px(x), px(y));
+             window.simulate_platform_input(
+                 PlatformInput::MouseDown(MouseDownEvent {
+@@ -171,7 +199,44 @@ pub fn inject(
+                 cx,
+             );
+         }
++        Input::Drag { x, y, dx, dy } => {
++            let modifiers = Modifiers::default();
++            let from = point(px(x), px(y));
++            let to = point(px(x + dx), px(y + dy));
++            window.simulate_platform_input(
++                PlatformInput::MouseDown(MouseDownEvent {
++                    button: MouseButton::Left,
++                    position: from,
++                    modifiers,
++                    click_count: 1,
++                    first_mouse: false,
++                }),
++                cx,
++            );
++            for step in 1..=8 {
++                let ratio = step as f32 / 8.0;
++                window.simulate_platform_input(
++                    PlatformInput::MouseMove(MouseMoveEvent {
++                        position: point(from.x + px(dx * ratio), from.y + px(dy * ratio)),
++                        pressed_button: Some(MouseButton::Left),
++                        modifiers,
++                    }),
++                    cx,
++                );
++            }
++            start = Instant::now();
++            window.simulate_platform_input(
++                PlatformInput::MouseUp(MouseUpEvent {
++                    button: MouseButton::Left,
++                    position: to,
++                    modifiers,
++                    click_count: 1,
++                }),
++                cx,
++            );
++        }
+         Input::Wheel { x, y, dy } => {
++            let modifiers = Modifiers::default();
+             window.simulate_platform_input(
+                 PlatformInput::ScrollWheel(ScrollWheelEvent {
+                     position: point(px(x), px(y)),
+@@ -183,11 +248,15 @@ pub fn inject(
+                 cx,
+             );
+         }
+-        Input::Key { ref text } => {
++        Input::Key {
++            ref text,
++            modifiers,
++        } => {
++            let insertion = input.text_insertion();
+             let keystroke = Keystroke {
+                 modifiers,
+                 key: text.to_lowercase(),
+-                key_char: Some(text.clone()),
++                key_char: insertion.map(str::to_owned),
+             };
+             window.simulate_platform_input(
+                 PlatformInput::KeyDown(KeyDownEvent {
+@@ -196,7 +265,7 @@ pub fn inject(
+                 }),
+                 cx,
+             );
+-            if let Some(field) = focused {
++            if let (Some(field), Some(text)) = (focused, insertion) {
+                 field.update(cx, |field, cx| {
+                     field.replace_text_in_range(None, text, window, cx)
+                 });
 diff --git a/src/css/cascade.rs b/src/css/cascade.rs
 index 8776014..887cae4 100644
 --- a/src/css/cascade.rs
@@ -1986,7 +2150,7 @@ index 0000000..80679bb
 +    format!("{}:{:02}", s / 60, s % 60)
 +}
 diff --git a/src/render.rs b/src/render.rs
-index 90a88a7..88028eb 100644
+index 90a88a7..bbcf374 100644
 --- a/src/render.rs
 +++ b/src/render.rs
 @@ -15,8 +15,9 @@ use futures::channel::mpsc::UnboundedReceiver;
@@ -2001,6 +2165,15 @@ index 90a88a7..88028eb 100644
      Styled, StyledImage, StyledText, Subscription, TextStyleRefinement, WeakEntity, Window,
      WindowAppearance, canvas, div, img, point, px, ScrollDelta, ScrollHandle,
  };
+@@ -647,7 +648,7 @@ impl Root {
+                 let field = focused.is_some();
+                 let start = bench::inject(&input, focused, window, cx);
+                 // Typed into focused editable content as the platform's input handler would.
+-                if let (bench::Input::Key { text }, false) = (&input, field) {
++                if let (Some(text), false) = (input.text_insertion(), field) {
+                     root.update(cx, |root, cx| {
+                         if root.edit.host.is_some() {
+                             gpui::EntityInputHandler::replace_text_in_range(root, None, text, window, cx);
 @@ -1314,22 +1315,23 @@ impl Root {
          let Some(value) = value else {
              return el.child(gauge_track(if meter { 0.3 } else { 0.4 })).into_any_element();

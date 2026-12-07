@@ -22,6 +22,7 @@ The experiment now reaches a working Linux-native prototype of the core local re
 - local remote workflows work end-to-end against a bare file remote: initial branch publication/push, fetch with behind-count UI, pull, and cloning through the Clone Repository URL flow all completed;
 - custom external-editor integration works: the Open in External Editor accelerator launched a configured executable with the repository path;
 - side-by-side diffs render and line-level inclusion checkboxes toggle correctly in a real complex TypeScript diff;
+- benchmark-socket validation with real platform input passed for dialog focus/Escape dismissal, pointer-drag resizing, virtualized complex-diff scrolling and native-input copy/cut/paste;
 - the real Rust backend is used through the authenticated `desktop-rs serve` WebSocket;
 - IndexedDB is persistent SQLite-backed storage in gpuijs, not an in-memory shim; desktop-rust created its real `Database` and `StatsDatabase` schemas and repository/stat records survived process boundaries in validation.
 
@@ -60,7 +61,8 @@ This demonstrates that Linux-only migration is much further along than a visual 
 - inherited `accent-color` for checkbox/radio/range/progress controls;
 - enough `direction` support for the app's RTL line-number ellipsis pattern: single-line ellipsis truncation can start at the left. Full bidirectional text layout remains outside gpui's current text engine;
 - CSS/page `zoom` for absolute lengths and inherited text measurement, plus simple tinted SVG icon masks for the app's `mask-image: url(data:image/svg+xml...)` pattern;
-- clean launcher exits when a second instance finishes after forwarding launch URLs to a running instance.
+- clean launcher exits when a second instance finishes after forwarding launch URLs to a running instance;
+- benchmark hooks used only by the validation harness: selector queries, platform-level clicks/drag/wheel input, modified key events and scroll/focus reporting.
 
 The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 skipped, 0 failed.
 
@@ -71,7 +73,7 @@ The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 ski
 - **Editor validation is partial.** Native input typing, selection, clipboard and undo/redo are validated in commit fields; complex diff scrolling/rendering, side-by-side mode and partial line inclusion toggles are validated. Full CodeMirror editor behavior remains unvalidated.
 - **Native shell APIs remain incomplete**: window state/control, F11 fullscreen, page zoom and deep-link forwarding are wired in the harness; repository changes are detected through backend polling snapshots rather than inotify-level file watching. The updater is intentionally a Linux-evaluation no-op that reports `update-not-available`, not a production installer. Native confirmation/error dialogs remain incomplete. The application menu is an in-app compatibility layer rather than a native menu; file open/save pickers, folder reveal, external URLs and trash use host-native KDialog/Zenity/xdg-open/gio bridges.
 - **CSS gaps remain small but real**: accent-color, page zoom, the app's RTL ellipsis pattern and simple tinted SVG icon masks are covered, but `direction` is not full bidirectional layout support and mask support is not general alpha compositing or gradient masking.
-- React 16 through real ReactDOM remains an unsupported gpuijs configuration even though it now gets surprisingly far.
+- React 16 through real ReactDOM remains an unsupported gpuijs configuration even though it now gets surprisingly far; the stacked React 19 migration removes that peer-version mismatch but still requires this Linux/DOM compatibility patch.
 - Advanced GPUI shader features (multi-stop gradients, group compositing, backdrop blur, filters) are incomplete on Linux.
 
 ## Run it
@@ -106,5 +108,13 @@ GPUIJS_DESKTOP_TOKEN="$token" \
 ```
 
 For repeatable evaluation, `GPUIJS_AUTOPILOT_REPO=/path/to/repo` skips onboarding and adds that repository automatically.
+
+For real-input validation, set `GPUIJS_BENCH_SOCKET=/tmp/gpuijs-bench.sock` when starting the harness, then run:
+
+```sh
+python3 native/gpuijs-linux/bench-validate.py /tmp/gpuijs-bench.sock
+```
+
+The validator expects the repository to contain a large TypeScript working-tree diff. It reports JSON for complex-diff rendering/scrolling, dialog focus/Escape behavior, pointer-drag resizing and native-input copy/cut/paste.
 
 The harness intentionally keeps running after uncaught renderer exceptions so missing APIs are visible in logs instead of ending the experiment at the first failure.
