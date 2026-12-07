@@ -73,7 +73,7 @@ export class CopilotUserSettings extends React.Component<ICopilotUserSettingsPro
     return this.renderContent(this.renderModelPicker())
   }
 
-  private renderContent(content: JSX.Element): JSX.Element {
+  private renderContent(content: React.JSX.Element): React.JSX.Element {
     return (
       <div className="copilot-tab-content">
         <div className="copilot-settings-scroll">
@@ -84,7 +84,7 @@ export class CopilotUserSettings extends React.Component<ICopilotUserSettingsPro
     )
   }
 
-  private renderModelPicker(): JSX.Element {
+  private renderModelPicker(): React.JSX.Element {
     const { copilotModels, byokProviders } = this.props
 
     if (copilotModels === null) {
@@ -151,7 +151,7 @@ export class CopilotUserSettings extends React.Component<ICopilotUserSettingsPro
     )
   }
 
-  private renderUsage(): JSX.Element {
+  private renderUsage(): React.JSX.Element {
     return (
       <div className="copilot-usage-section">
         <SnapshotCard
@@ -168,7 +168,7 @@ export class CopilotUserSettings extends React.Component<ICopilotUserSettingsPro
     label: string,
     onChange: (model: string) => void,
     maxHeight?: number
-  ): JSX.Element {
+  ): React.JSX.Element {
     const { byokProviders, selectedCopilotModels } = this.props
 
     const rawSelection = selectedCopilotModels[feature] ?? null

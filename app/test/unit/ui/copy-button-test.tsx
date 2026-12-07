@@ -1,7 +1,7 @@
 import assert from 'node:assert'
 import { afterEach, beforeEach, describe, it, vi } from 'vitest'
 import * as React from 'react'
-import { act } from 'react-dom/test-utils'
+import { act } from 'react'
 
 import { fireEvent, render, screen } from '../../helpers/ui/vitest-render'
 import { captureClipboardWrites } from '../../helpers/ui/host-ipc'

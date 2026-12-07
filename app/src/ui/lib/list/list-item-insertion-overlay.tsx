@@ -17,6 +17,7 @@ export enum InsertionFeedbackType {
 }
 
 interface IListItemInsertionOverlayProps {
+  readonly children?: React.ReactNode
   readonly onDropDataInsertion?: (
     insertionIndex: RowIndexPath,
     data: DragData

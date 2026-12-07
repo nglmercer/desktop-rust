@@ -23,7 +23,7 @@ interface ICheckboxProps {
   readonly tabIndex?: number
 
   /** The label for the checkbox. */
-  readonly label?: string | JSX.Element
+  readonly label?: string | React.JSX.Element
 
   /** An id of label of a checkbox (when built in label won't work) */
   readonly ariaLabelledBy?: string

@@ -120,7 +120,8 @@ interface ITestNotificationsProps {
 }
 
 class TestNotificationItemRowContent extends React.Component<{
-  readonly leftAccessory?: JSX.Element
+  readonly children?: React.ReactNode
+  readonly leftAccessory?: React.JSX.Element
   readonly html_url?: string
   readonly dispatcher: Dispatcher
   readonly linkButtonDescription: string
@@ -262,7 +263,7 @@ export class TestNotifications extends React.Component<
 
   private renderNotificationType = (
     type: TestNotificationType
-  ): JSX.Element => {
+  ): React.JSX.Element => {
     return (
       <Button onClick={this.getOnNotificationTypeClick(type)}>
         {this.getTypeFriendlyName(type)}
@@ -717,7 +718,7 @@ export class TestNotifications extends React.Component<
 
   private renderPullRequestStateIcon = (
     pullRequest: PullRequest
-  ): JSX.Element => {
+  ): React.JSX.Element => {
     return (
       <Octicon
         className={pullRequest.draft ? 'pr-draft-icon' : 'pr-icon'}

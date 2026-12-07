@@ -1,6 +1,6 @@
 import * as React from 'react'
-import * as ReactDOM from 'react-dom'
-import { act } from 'react-dom/test-utils'
+import { createRoot, type Root } from 'react-dom/client'
+import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MultiCommitOperationKind } from '../../src/models/multi-commit-operation'
 import { Repository } from '../../src/models/repository'
@@ -70,9 +70,13 @@ import { CopilotConflictsDialog } from '../../src/ui/multi-commit-operation/dial
 
 describe('Copilot conflict application', () => {
   let container: HTMLDivElement | undefined
-  afterEach(() => {
+  let reactRoot: Root | undefined
+  afterEach(async () => {
+    if (reactRoot) {
+      await act(async () => reactRoot?.unmount())
+      reactRoot = undefined
+    }
     if (container) {
-      ReactDOM.unmountComponentAtNode(container)
       container.remove()
       container = undefined
     }
@@ -112,8 +116,9 @@ describe('Copilot conflict application', () => {
     const root = document.createElement('div')
     container = root
     document.body.appendChild(root)
+    reactRoot = createRoot(root)
     await act(async () => {
-      ReactDOM.render(<CopilotConflictsDialog {...props} />, root)
+      reactRoot?.render(<CopilotConflictsDialog {...props} />)
     })
     return { root, apply, manual, proceed }
   }

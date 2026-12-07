@@ -126,7 +126,7 @@ export class WorktreeDropdown extends React.Component<
     this.setState({ filterText: text })
   }
 
-  private renderWorktreeFoldout = (): JSX.Element | null => {
+  private renderWorktreeFoldout = (): React.JSX.Element | null => {
     if (this.props.disabled) {
       return null
     }

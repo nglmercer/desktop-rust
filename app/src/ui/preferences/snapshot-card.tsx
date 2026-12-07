@@ -351,11 +351,11 @@ export class SnapshotCard extends React.Component<ISnapshotCardProps> {
   }
 }
 
-function renderLoadingSnapshots(): JSX.Element {
+function renderLoadingSnapshots(): React.JSX.Element {
   return <p className="copilot-usage-empty">Loading Copilot usage…</p>
 }
 
-function renderSnapshots(snapshots: CopilotQuotaSnapshots): JSX.Element {
+function renderSnapshots(snapshots: CopilotQuotaSnapshots): React.JSX.Element {
   const tokenBasedBilling = hasTokenBasedBilling(snapshots)
   const rateLimits = getVisibleRateLimitSnapshots(snapshots, tokenBasedBilling)
   const quotas = getVisibleQuotaSnapshots(snapshots, tokenBasedBilling)

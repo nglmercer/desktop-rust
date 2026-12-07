@@ -42,7 +42,7 @@ interface IAutocompletingTextInputProps<ElementType, AutocompleteItemType> {
   /**
    * The label of the text box.
    */
-  readonly label?: string | JSX.Element
+  readonly label?: string | React.JSX.Element
 
   /** The placeholder for the input field. */
   readonly placeholder?: string
@@ -250,7 +250,7 @@ export abstract class AutocompletingTextInput<
     return state.provider.getItemAriaLabel?.(item)
   }
 
-  private renderItem = (row: number): JSX.Element | null => {
+  private renderItem = (row: number): React.JSX.Element | null => {
     const state = this.state.autocompletionState
     if (!state) {
       return null

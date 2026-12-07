@@ -234,7 +234,7 @@ export class TestCopilotSnapshotCardDialog extends React.Component<
     return snapshots
   }
 
-  private renderAccountControls(): JSX.Element {
+  private renderAccountControls(): React.JSX.Element {
     return (
       <fieldset className="test-copilot-snapshot-card-fieldset">
         <legend>Fake account</legend>
@@ -265,7 +265,9 @@ export class TestCopilotSnapshotCardDialog extends React.Component<
     )
   }
 
-  private renderSnapshotControls(definition: ISnapshotDefinition): JSX.Element {
+  private renderSnapshotControls(
+    definition: ISnapshotDefinition
+  ): React.JSX.Element {
     const snapshot = this.state.snapshots[definition.key]
 
     return (

@@ -5,6 +5,7 @@ import { createObservableRef } from './observable-ref'
 import { AriaHasPopupType } from './aria-types'
 
 export interface IButtonProps {
+  readonly children?: React.ReactNode
   /**
    * A callback which is invoked when the button is clicked
    * using a pointer device or keyboard. The source event is

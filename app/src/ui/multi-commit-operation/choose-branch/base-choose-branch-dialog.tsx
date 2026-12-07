@@ -96,8 +96,9 @@ export interface IBaseChooseBranchDialogProps {
 }
 
 export interface IChooseBranchDialogProps extends IBaseChooseBranchDialogProps {
+  readonly children?: React.ReactNode
   readonly selectedBranch: Branch | null
-  readonly dialogTitle: string | JSX.Element | undefined
+  readonly dialogTitle: string | React.JSX.Element | undefined
   readonly submitButtonTooltip?: string
   readonly canStartOperation: boolean
   readonly start: () => void

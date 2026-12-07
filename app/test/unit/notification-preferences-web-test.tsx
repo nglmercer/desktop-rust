@@ -1,6 +1,6 @@
 import * as React from 'react'
-import * as ReactDOM from 'react-dom'
-import { act } from 'react-dom/test-utils'
+import { createRoot, type Root } from 'react-dom/client'
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const native = vi.hoisted(() => ({
@@ -28,6 +28,7 @@ import { Notifications } from '../../src/ui/preferences/notifications'
 
 describe('notification preferences', () => {
   let root: HTMLDivElement
+  let reactRoot: Root
 
   beforeEach(() => {
     native.supported = false
@@ -39,21 +40,21 @@ describe('notification preferences', () => {
     document.body.appendChild(root)
   })
 
-  afterEach(() => {
-    ReactDOM.unmountComponentAtNode(root)
+  afterEach(async () => {
+    await act(async () => reactRoot.unmount())
     root.remove()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
   async function render(enabled = true) {
+    reactRoot = createRoot(root)
     await act(async () => {
-      ReactDOM.render(
+      reactRoot.render(
         <Notifications
           notificationsEnabled={enabled}
           onNotificationsEnabledChanged={() => {}}
-        />,
-        root
+        />
       )
     })
   }
@@ -185,11 +186,13 @@ describe('notification preferences', () => {
             resolveOld = resolve
           })
       )
-      .mockResolvedValueOnce('denied')
+      .mockResolvedValue('denied')
     await render()
     await act(async () => {
       window.dispatchEvent(new Event('focus'))
-      await Promise.resolve()
+      // React 19's concurrent root flushes the permission promise chain one
+      // microtask later than the legacy synchronous renderer did.
+      await new Promise(resolve => setTimeout(resolve, 0))
     })
     expect(root.textContent).toContain('has no permission')
     await act(async () => {

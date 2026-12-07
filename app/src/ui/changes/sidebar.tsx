@@ -23,7 +23,10 @@ import {
   AppFileStatusKind,
   WorkingDirectoryFileChange,
 } from '../../models/status'
-import { TransitionGroup, CSSTransition } from 'react-transition-group'
+import {
+  TransitionGroup,
+  CSSTransition,
+} from '../lib/react-transition-group-compat'
 import { openFile } from '../lib/open-file'
 import { joinRepositoryFilePath } from '../../lib/path-basename'
 import { Account } from '../../models/account'
@@ -361,7 +364,7 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
 
   private renderMostRecentLocalCommit() {
     const commit = this.props.mostRecentLocalCommit
-    let child: JSX.Element | null = null
+    let child: React.JSX.Element | null = null
 
     // We don't allow undoing commits that have tags associated to them, since then
     // the commit won't be completely deleted because the tag will still point to it.
@@ -393,7 +396,7 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
 
   private renderUndoCommit = (
     rebaseConflictState: RebaseConflictState | null
-  ): JSX.Element | null => {
+  ): React.JSX.Element | null => {
     if (rebaseConflictState !== null) {
       return null
     }

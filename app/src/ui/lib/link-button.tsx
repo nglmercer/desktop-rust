@@ -5,6 +5,7 @@ import { Tooltip } from './tooltip'
 import { createObservableRef } from './observable-ref'
 
 interface ILinkButtonProps {
+  readonly children?: React.ReactNode
   /** A URI to open on click. */
   readonly uri?: string
 

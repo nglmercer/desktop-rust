@@ -36,6 +36,7 @@ const renderIcon = (icon: CommitWarningIcon) => {
 /** A warning displayed above the commit button
  */
 export const CommitWarning: React.FunctionComponent<{
+  readonly children?: React.ReactNode
   readonly icon: CommitWarningIcon
 }> = props => {
   return (

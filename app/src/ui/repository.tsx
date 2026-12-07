@@ -205,7 +205,7 @@ export class RepositoryView extends React.Component<
     this.setState({ compareListScrollTop: scrollTop })
   }
 
-  private renderChangesBadge(): JSX.Element | null {
+  private renderChangesBadge(): React.JSX.Element | null {
     const filesChangedCount =
       this.props.state.changesState.workingDirectory.files.length
 
@@ -216,7 +216,7 @@ export class RepositoryView extends React.Component<
     return <FilesChangedBadge filesChangedCount={filesChangedCount} />
   }
 
-  private renderTabs(): JSX.Element {
+  private renderTabs(): React.JSX.Element {
     const selectedTab =
       this.props.state.selectedSection === RepositorySectionTab.Changes
         ? Tab.Changes
@@ -247,7 +247,7 @@ export class RepositoryView extends React.Component<
     })
   }
 
-  private renderChangesSidebar(): JSX.Element {
+  private renderChangesSidebar(): React.JSX.Element {
     const tip = this.props.state.branchesState.tip
 
     let branchName: string | null = null
@@ -336,7 +336,7 @@ export class RepositoryView extends React.Component<
     )
   }
 
-  private renderCompareSidebar(): JSX.Element {
+  private renderCompareSidebar(): React.JSX.Element {
     const { repository, dispatcher, state, aheadBehindStore, emoji } =
       this.props
     const {
@@ -398,7 +398,7 @@ export class RepositoryView extends React.Component<
     )
   }
 
-  private renderSidebarContents(): JSX.Element {
+  private renderSidebarContents(): React.JSX.Element {
     const selectedSection = this.props.state.selectedSection
 
     if (selectedSection === RepositorySectionTab.Changes) {
@@ -418,7 +418,7 @@ export class RepositoryView extends React.Component<
     this.props.dispatcher.setSidebarWidth(width)
   }
 
-  private renderSidebar(): JSX.Element {
+  private renderSidebar(): React.JSX.Element {
     return (
       <FocusContainer onFocusWithinChanged={this.onSidebarFocusWithinChanged}>
         <Resizable
@@ -448,7 +448,7 @@ export class RepositoryView extends React.Component<
     }
   }
 
-  private renderStashedChangesContent(): JSX.Element | null {
+  private renderStashedChangesContent(): React.JSX.Element | null {
     const { changesState } = this.props.state
     const { selection, stashEntry } = changesState
 
@@ -489,7 +489,7 @@ export class RepositoryView extends React.Component<
     )
   }
 
-  private renderContentForHistory(): JSX.Element {
+  private renderContentForHistory(): React.JSX.Element {
     const { commitSelection, commitLookup, localCommitSHAs } = this.props.state
     const { changesetData, file, diff, shas, shasInDiff, isContiguous } =
       commitSelection
@@ -545,7 +545,7 @@ export class RepositoryView extends React.Component<
     )
   }
 
-  private renderTutorialPane(): JSX.Element {
+  private renderTutorialPane(): React.JSX.Element {
     if (
       [TutorialStep.AllDone, TutorialStep.Announced].includes(
         this.props.currentTutorialStep
@@ -566,7 +566,7 @@ export class RepositoryView extends React.Component<
     }
   }
 
-  private renderContentForChanges(): JSX.Element | null {
+  private renderContentForChanges(): React.JSX.Element | null {
     const { changesState } = this.props.state
     const { workingDirectory, selection } = changesState
 
@@ -651,7 +651,7 @@ export class RepositoryView extends React.Component<
     this.props.dispatcher.changeImageDiffType(imageDiffType)
   }
 
-  private renderContent(): JSX.Element | null {
+  private renderContent(): React.JSX.Element | null {
     const selectedSection = this.props.state.selectedSection
     if (selectedSection === RepositorySectionTab.Changes) {
       return this.renderContentForChanges()
@@ -751,7 +751,7 @@ export class RepositoryView extends React.Component<
     }
   }
 
-  private maybeRenderTutorialPanel(): JSX.Element | null {
+  private maybeRenderTutorialPanel(): React.JSX.Element | null {
     if (isValidTutorialStep(this.props.currentTutorialStep)) {
       return (
         <TutorialPanel

@@ -6,6 +6,7 @@ import { createObservableRef, ObservableRef } from '../observable-ref'
 import { enableAccessibleListToolTips } from '../../../lib/feature-flag'
 
 interface IListRowProps {
+  readonly children?: React.ReactNode
   /** whether or not the section to which this row belongs has a header */
   readonly sectionHasHeader: boolean
 
@@ -125,7 +126,7 @@ interface IListRowProps {
    */
   readonly renderRowFocusTooltip?: (
     indexPath: RowIndexPath
-  ) => JSX.Element | string | null
+  ) => React.JSX.Element | string | null
 
   /**
    * Used in conjunction with the above renderRowFocus to communicate keyboard

@@ -48,7 +48,7 @@ export interface IAutocompletionProvider<T> {
    *                 input), so providers need this to surface any focus
    *                 affordances, such as tooltips, to keyboard users.
    */
-  renderItem(item: T, selected: boolean): JSX.Element
+  renderItem(item: T, selected: boolean): React.JSX.Element
 
   /** Returns the aria-label attribute for the rendered item. Optional. */
   getItemAriaLabel?(item: T): string

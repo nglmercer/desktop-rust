@@ -1,6 +1,6 @@
 import * as React from 'react'
-import * as ReactDOM from 'react-dom'
-import { act } from 'react-dom/test-utils'
+import { createRoot, type Root } from 'react-dom/client'
+import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const saveSetting = vi.hoisted(() => vi.fn())
@@ -19,9 +19,13 @@ import { ConfigureGitUser } from '../../src/ui/lib/configure-git-user'
 
 describe('Git identity setup', () => {
   let root: HTMLDivElement | undefined
-  afterEach(() => {
+  let reactRoot: Root | undefined
+  afterEach(async () => {
+    if (reactRoot) {
+      await act(async () => reactRoot?.unmount())
+      reactRoot = undefined
+    }
     if (root) {
-      ReactDOM.unmountComponentAtNode(root)
       root.remove()
       root = undefined
     }
@@ -33,16 +37,16 @@ describe('Git identity setup', () => {
     document.body.appendChild(container)
     const ref = React.createRef<ConfigureGitUser>()
     const onSave = vi.fn()
+    reactRoot = createRoot(container)
     await act(async () => {
-      ReactDOM.render(
+      reactRoot?.render(
         <ConfigureGitUser
           ref={ref}
           accounts={[]}
           globalUserName={undefined}
           globalUserEmail={undefined}
           onSave={onSave}
-        />,
-        container
+        />
       )
     })
     await act(async () => {

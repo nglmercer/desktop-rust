@@ -8,6 +8,7 @@ import {
 import { LinkButton } from '../lib/link-button'
 
 interface ICopilotDisclaimerProps {
+  readonly children?: React.ReactNode
   /**
    * Invoked when the user clicks "I understand". Callers should record
    * the disclaimer-last-seen timestamp and trigger any follow-up action

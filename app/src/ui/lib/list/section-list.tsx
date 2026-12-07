@@ -1,5 +1,5 @@
 import * as React from 'react'
-import * as ReactDOM from 'react-dom'
+import { getGridElement } from './list-support'
 import { Grid, AutoSizer, Index } from 'react-virtualized'
 import { shallowEquals, structuralEquals } from '../../../lib/equality'
 import { FocusContainer } from '../../lib/focus-container'
@@ -1005,7 +1005,7 @@ export class SectionList extends React.Component<
       indexPath
     )
 
-    const grid = ReactDOM.findDOMNode(this.rootGrid)
+    const grid = getGridElement(this.rootGrid)
     if (!(grid instanceof HTMLElement)) {
       return
     }
@@ -1154,8 +1154,8 @@ export class SectionList extends React.Component<
       // programmatically to the grid so that keyboard navigation still works
       if (element === null) {
         const rowGrid = this.grids.get(rowIndex.section)
-        if (rowGrid === undefined) {
-          const grid = ReactDOM.findDOMNode(rowGrid)
+        if (rowGrid !== undefined) {
+          const grid = getGridElement(rowGrid)
           if (grid instanceof HTMLElement) {
             grid.focus({ preventScroll: true })
           }
@@ -1277,7 +1277,7 @@ export class SectionList extends React.Component<
   }
 
   public render() {
-    let content: JSX.Element[] | JSX.Element | null
+    let content: React.JSX.Element[] | React.JSX.Element | null
     if (this.resizeObserver) {
       content = this.renderContents(
         this.state.width ?? 0,

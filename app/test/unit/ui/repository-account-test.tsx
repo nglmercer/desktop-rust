@@ -13,7 +13,7 @@ import { SignInResult } from '../../../src/lib/stores/sign-in-store'
 import type { Dispatcher } from '../../../src/ui/dispatcher'
 import { fireEvent, render, screen } from '../../helpers/ui/vitest-render'
 import { cleanup } from '@testing-library/react'
-import { act } from 'react-dom/test-utils'
+import { act } from 'react'
 
 const endpoint = 'https://api.github.com'
 const enterpriseEndpoint = 'https://enterprise.example.com/api/v3'

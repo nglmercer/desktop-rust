@@ -2,6 +2,7 @@ import * as React from 'react'
 import { classNames } from '../../lib/classnames'
 
 interface IFormProps {
+  readonly children?: React.ReactNode
   /** The class name for the form. */
   readonly className?: string
 

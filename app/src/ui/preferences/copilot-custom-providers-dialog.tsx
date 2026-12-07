@@ -51,7 +51,7 @@ export class CopilotCustomProvidersDialog extends React.Component<ICopilotCustom
     )
   }
 
-  private renderProviders(): JSX.Element {
+  private renderProviders(): React.JSX.Element {
     if (this.props.providers.length === 0) {
       return (
         <p className="copilot-byok-empty">

@@ -71,6 +71,7 @@ const hasPopoverTip = (decoration: PopoverDecoration | undefined) =>
   decoration === PopoverDecoration.Balloon
 
 interface IPopoverProps {
+  readonly children?: React.ReactNode
   readonly onClickOutside?: (event?: MouseEvent) => void
   readonly onMousedownOutside?: (event?: MouseEvent) => void
   /** Element to anchor the popover to */

@@ -60,7 +60,7 @@ interface IRepositorySettingsState {
   readonly initialGitConfigLocation: GitConfigLocation
   readonly initialCommitterName: string | null
   readonly initialCommitterEmail: string | null
-  readonly errors?: ReadonlyArray<JSX.Element | string>
+  readonly errors?: ReadonlyArray<React.JSX.Element | string>
   readonly forkContributionTarget: ForkContributionTarget
   readonly isLoadingGitConfig: boolean
   readonly selectedLogin?: string | null
@@ -147,7 +147,7 @@ export class RepositorySettings extends React.Component<
     })
   }
 
-  private renderErrors(): JSX.Element[] | null {
+  private renderErrors(): React.JSX.Element[] | null {
     const errors = this.state.errors
 
     if (!errors || !errors.length) {
@@ -349,7 +349,7 @@ export class RepositorySettings extends React.Component<
 
   private onSubmit = async () => {
     this.setState({ disabled: true, errors: undefined })
-    const errors: (JSX.Element | string)[] = []
+    const errors: (React.JSX.Element | string)[] = []
     // Changing the account replaces the repository, and setting the remote
     // URL must refresh the GitHub association for the replacement.
     let repository = this.props.repository
@@ -505,7 +505,7 @@ export class RepositorySettings extends React.Component<
   }
 
   private onCommitterNameChanged = (committerName: string) => {
-    const errors: (JSX.Element | string)[] = []
+    const errors: (React.JSX.Element | string)[] = []
 
     if (gitAuthorNameIsValid(committerName)) {
       this.setState({ saveDisabled: false })

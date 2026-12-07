@@ -3,6 +3,7 @@ import { GitHubRepository } from '../../models/github-repository'
 import { LinkButton } from '../lib/link-button'
 
 interface IRepoRulesetLinkProps {
+  readonly children?: React.ReactNode
   readonly repository: GitHubRepository
   readonly rulesetId: number
 }

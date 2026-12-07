@@ -39,7 +39,7 @@ interface IConflictsDialogProps {
   readonly ourBranch?: string
   readonly theirBranch?: string
   readonly manualResolutions: Map<string, ManualConflictResolution>
-  readonly headerTitle: string | JSX.Element
+  readonly headerTitle: string | React.JSX.Element
   readonly submitButton: string
   readonly abortButton: string
   readonly onSubmit: () => Promise<void>
@@ -180,7 +180,7 @@ export class ConflictsDialog extends React.Component<
           if (isConflictedFile(f.status)) {
             const isFirst = isFirstUnmergedFile
             isFirstUnmergedFile = false
-            return renderUnmergedFile({
+            return React.createElement(renderUnmergedFile, {
               path: f.path,
               status: f.status,
               resolvedExternalEditor: this.props.resolvedExternalEditor,
@@ -206,7 +206,7 @@ export class ConflictsDialog extends React.Component<
   private renderContent(
     unmergedFiles: ReadonlyArray<WorkingDirectoryFileChange>,
     conflictedFilesCount: number
-  ): JSX.Element {
+  ): React.JSX.Element {
     if (unmergedFiles.length === 0) {
       return renderAllResolved()
     }
@@ -272,7 +272,7 @@ export class ConflictsDialog extends React.Component<
    */
   private renderCopilotButton(
     conflictedFilesCount: number
-  ): JSX.Element | null {
+  ): React.JSX.Element | null {
     const { onResolveWithCopilot, accounts, repository } = this.props
 
     if (
@@ -317,7 +317,7 @@ export class ConflictsDialog extends React.Component<
     submitButton: string,
     tooltipString: string | undefined,
     abortButton: string
-  ): JSX.Element {
+  ): React.JSX.Element {
     const copilotButton = this.renderCopilotButton(conflictedFilesCount)
     const buttonGroup = (
       <OkCancelButtonGroup

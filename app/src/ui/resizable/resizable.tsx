@@ -220,6 +220,7 @@ export class Resizable extends React.Component<
 }
 
 export interface IResizableProps {
+  readonly children?: React.ReactNode
   readonly width: number
 
   /** The maximum width the panel can be resized to.

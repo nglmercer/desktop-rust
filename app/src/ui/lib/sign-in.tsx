@@ -12,6 +12,7 @@ import {
 import { EnterpriseServerConfirmation } from './enterprise-server-confirmation'
 
 interface ISignInProps {
+  readonly children?: React.ReactNode
   readonly signInState: SignInState
   readonly dispatcher: Dispatcher
 }
@@ -31,7 +32,7 @@ export class SignIn extends React.Component<ISignInProps, {}> {
   }
 
   private renderEndpointEntryStep(state: IEndpointEntryState) {
-    const children = this.props.children as ReadonlyArray<JSX.Element>
+    const children = this.props.children as ReadonlyArray<React.JSX.Element>
     return (
       <EnterpriseServerEntry
         loading={state.loading}
@@ -43,7 +44,7 @@ export class SignIn extends React.Component<ISignInProps, {}> {
   }
 
   private renderAuthenticationStep(state: IAuthenticationState) {
-    const children = this.props.children as ReadonlyArray<JSX.Element>
+    const children = this.props.children as ReadonlyArray<React.JSX.Element>
     const confirmation = state.isUnrecognizedEnterpriseServer ? (
       <EnterpriseServerConfirmation endpoint={state.endpoint} />
     ) : null

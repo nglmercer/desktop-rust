@@ -3,6 +3,7 @@ import { classNames } from '../lib/classnames'
 import { TabBarType } from './tab-bar-type'
 
 interface ITabBarItemProps {
+  readonly children?: React.ReactNode
   readonly index: number
   readonly selected: boolean
   readonly onClick: (index: number) => void

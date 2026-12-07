@@ -77,7 +77,7 @@ interface ICloneableRepositoryFilterListProps {
     source: ClickSource
   ) => void
 
-  readonly renderPreFilter?: () => JSX.Element | null
+  readonly renderPreFilter?: () => React.JSX.Element | null
 }
 
 const RowHeight = 31

@@ -2342,7 +2342,7 @@ export class CommitMessage extends React.Component<
             className="manual-commit-fields"
             ref={this.manualFieldsRef}
             aria-hidden={isCopilotCommitMode ? true : undefined}
-            {...{ inert: isCopilotCommitMode ? '' : undefined }}
+            inert={isCopilotCommitMode || undefined}
           >
             <div className={summaryClassName} ref={this.summaryGroupRef}>
               {this.renderAvatar()}

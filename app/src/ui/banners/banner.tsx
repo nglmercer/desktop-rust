@@ -4,6 +4,7 @@ import * as octicons from '../octicons/octicons.generated'
 import { classNames } from '../../lib/classnames'
 
 interface IBannerProps {
+  readonly children?: React.ReactNode
   readonly id?: string
   readonly timeout?: number
   readonly dismissable?: boolean

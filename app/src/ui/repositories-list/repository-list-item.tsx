@@ -77,7 +77,7 @@ export class RepositoryListItem extends React.Component<
         </div>
 
         {repository instanceof Repository &&
-          renderRepoIndicators({
+          React.createElement(renderRepoIndicators, {
             aheadBehind: this.props.aheadBehind,
             hasChanges: hasChanges,
           })}

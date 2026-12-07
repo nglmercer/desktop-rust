@@ -2,6 +2,7 @@ import * as React from 'react'
 import { classNames } from '../../lib/classnames'
 
 interface IDialogContentProps {
+  readonly children?: React.ReactNode
   /**
    * An optional className to be applied to the rendered div element.
    */

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { classNames } from '../../lib/classnames'
 
 interface IFocusContainerProps {
+  readonly children?: React.ReactNode
   readonly className?: string
   readonly role?: React.HTMLAttributes<HTMLElement>['role']
   readonly onClick?: (event: React.MouseEvent<HTMLDivElement>) => void

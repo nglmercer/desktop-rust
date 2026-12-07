@@ -85,7 +85,7 @@ export class CopilotPreferences extends React.Component<ICopilotPreferencesProps
     )
   }
 
-  private renderUserSettings(account: Account): JSX.Element {
+  private renderUserSettings(account: Account): React.JSX.Element {
     return (
       <CopilotUserSettings
         account={account}
@@ -108,7 +108,7 @@ export class CopilotPreferences extends React.Component<ICopilotPreferencesProps
 
   private renderAccountSnapshotCards(
     accounts: ReadonlyArray<Account>
-  ): JSX.Element {
+  ): React.JSX.Element {
     const dotComAccounts = accounts.filter(isDotComAccount)
     const enterpriseAccounts = accounts.filter(isEnterpriseAccount)
 
@@ -130,7 +130,7 @@ export class CopilotPreferences extends React.Component<ICopilotPreferencesProps
   private renderAccountSnapshotCardGroup(
     heading: string,
     accounts: ReadonlyArray<Account>
-  ): JSX.Element | null {
+  ): React.JSX.Element | null {
     if (accounts.length === 0) {
       return null
     }
@@ -231,7 +231,9 @@ export class CopilotPreferences extends React.Component<ICopilotPreferencesProps
     return 'checking'
   }
 
-  private renderAccessState(accessState: CopilotAccessState): JSX.Element {
+  private renderAccessState(
+    accessState: CopilotAccessState
+  ): React.JSX.Element {
     switch (accessState) {
       case 'signed-out':
         return this.renderAccessCallToAction(
@@ -262,7 +264,7 @@ export class CopilotPreferences extends React.Component<ICopilotPreferencesProps
     actionTitle: string,
     onAction: () => void,
     buttonClassName?: string
-  ): JSX.Element {
+  ): React.JSX.Element {
     return (
       <div className="copilot-access-call-to-action">
         <CallToAction

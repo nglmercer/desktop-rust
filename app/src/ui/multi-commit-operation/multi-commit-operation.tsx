@@ -8,18 +8,30 @@ import { Reorder } from './reorder'
 import { CherryPick } from './cherry-pick'
 import { Rebase } from './rebase'
 
+// These classes are marked abstract because their shared base declares hooks
+// that not every operation implements. At runtime they are still the concrete
+// operation components Desktop has always mounted, so preserve that behavior
+// while satisfying React 19's stricter JSX constructor typing.
+const concreteOperation = (component: unknown) =>
+  component as React.ComponentClass<IMultiCommitOperationProps>
+const CherryPickOperation = concreteOperation(CherryPick)
+const RebaseOperation = concreteOperation(Rebase)
+const MergeOperation = concreteOperation(Merge)
+const SquashOperation = concreteOperation(Squash)
+const ReorderOperation = concreteOperation(Reorder)
+
 /** A component for managing the views of a multi commit operation. */
 export class MultiCommitOperation extends React.Component<IMultiCommitOperationProps> {
   public render() {
     const { kind } = this.props.state.operationDetail
     switch (kind) {
       case MultiCommitOperationKind.CherryPick:
-        return <CherryPick {...this.props} />
+        return <CherryPickOperation {...this.props} />
       case MultiCommitOperationKind.Rebase:
-        return <Rebase {...this.props} />
+        return <RebaseOperation {...this.props} />
       case MultiCommitOperationKind.Merge:
         return (
-          <Merge
+          <MergeOperation
             repository={this.props.repository}
             dispatcher={this.props.dispatcher}
             state={this.props.state}
@@ -44,7 +56,7 @@ export class MultiCommitOperation extends React.Component<IMultiCommitOperationP
         )
       case MultiCommitOperationKind.Squash:
         return (
-          <Squash
+          <SquashOperation
             repository={this.props.repository}
             dispatcher={this.props.dispatcher}
             state={this.props.state}
@@ -69,7 +81,7 @@ export class MultiCommitOperation extends React.Component<IMultiCommitOperationP
         )
       case MultiCommitOperationKind.Reorder:
         return (
-          <Reorder
+          <ReorderOperation
             repository={this.props.repository}
             dispatcher={this.props.dispatcher}
             state={this.props.state}

@@ -51,7 +51,7 @@ export class BranchAutocompletionProvider
     }))
   }
 
-  public renderItem(item: IBranchHit): JSX.Element {
+  public renderItem(item: IBranchHit): React.JSX.Element {
     return (
       <div className="branch">
         <Octicon symbol={gitBranch} className="icon" />

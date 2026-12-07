@@ -10,7 +10,7 @@ interface ISegmentedItemProps {
    * An optional description which explains the consequences of
    * selecting this item.
    */
-  readonly description?: string | JSX.Element
+  readonly description?: string | React.JSX.Element
 }
 
 export class SegmentedItem extends React.Component<ISegmentedItemProps> {

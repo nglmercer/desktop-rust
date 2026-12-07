@@ -9,10 +9,11 @@ import { createUniqueId, releaseUniqueId } from './id-pool'
 const maxPopoverContentHeight = 500
 
 interface IPopoverDropdownProps {
+  readonly children?: React.ReactNode
   readonly className?: string
   readonly contentTitle: string
-  readonly contentHeaderAccessory?: JSX.Element
-  readonly buttonContent: JSX.Element | string
+  readonly contentHeaderAccessory?: React.JSX.Element
+  readonly buttonContent: React.JSX.Element | string
   readonly buttonAriaLabel?: string
   readonly decoration?: PopoverDecoration
   readonly label?: string

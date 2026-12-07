@@ -3,6 +3,7 @@ import * as React from 'react'
 import ReactCSSTransitionReplace from 'react-css-transition-replace'
 
 interface ISuggestedActionGroup {
+  readonly children?: React.ReactNode
   /**
    * `primary` groups are visually distinct from `normal`
    * ones for emphasis. Defaults to `normal`.

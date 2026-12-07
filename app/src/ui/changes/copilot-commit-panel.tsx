@@ -202,7 +202,7 @@ export class CopilotCommitPanel extends React.Component<
 
   private renderSparkles() {
     const { sparkleBurst } = this.state
-    const sparkles = new Array<JSX.Element>()
+    const sparkles = new Array<React.JSX.Element>()
 
     for (let i = 0; i < SparkleCount; i++) {
       sparkles.push(

@@ -1,8 +1,10 @@
 import { lazyComponent } from './lib/lazy-component'
 import type { HostCertificate } from '../lib/host-types'
 import * as React from 'react'
-
-import { TransitionGroup, CSSTransition } from 'react-transition-group'
+import {
+  TransitionGroup,
+  CSSTransition,
+} from './lib/react-transition-group-compat'
 import {
   IAppState,
   RepositorySectionTab,
@@ -1548,7 +1550,7 @@ export class App extends React.Component<IAppProps, IAppState> {
   private onUpdateAvailableDismissed = () =>
     this.props.dispatcher.setUpdateBannerVisibility(false)
 
-  private allPopupContent(): JSX.Element | null {
+  private allPopupContent(): React.React.JSX.Element | null {
     const { allPopups } = this.state
 
     if (allPopups.length === 0) {
@@ -1634,7 +1636,7 @@ export class App extends React.Component<IAppProps, IAppState> {
     })
   }
 
-  private popupContent(popup: Popup, isTopMost: boolean): JSX.Element | null {
+  private popupContent(popup: Popup, isTopMost: boolean): React.JSX.Element | null {
     if (popup.id === undefined) {
       // Should not be possible... but if it does we want to know about it.
       sendNonFatalException(
@@ -3350,7 +3352,7 @@ export class App extends React.Component<IAppProps, IAppState> {
    * Render the current drag element based on it's type. Used in conjunction
    * with the `Draggable` component.
    */
-  private renderCurrentDragElement(): JSX.Element | null {
+  private renderCurrentDragElement(): React.JSX.Element | null {
     const { currentDragElement, emoji } = this.state
     if (currentDragElement === null) {
       return null
@@ -3427,7 +3429,7 @@ export class App extends React.Component<IAppProps, IAppState> {
     )
   }
 
-  private renderRepositoryList = (): JSX.Element => {
+  private renderRepositoryList = (): React.JSX.Element => {
     const selectedRepository = this.state.selectedState
       ? this.state.selectedState.repository
       : null
@@ -3868,7 +3870,7 @@ export class App extends React.Component<IAppProps, IAppState> {
     }
   }
 
-  private renderBranchToolbarButton(): JSX.Element | null {
+  private renderBranchToolbarButton(): React.JSX.Element | null {
     const selection = this.state.selectedState
 
     if (selection == null || selection.type !== SelectionType.Repository) {
@@ -3911,7 +3913,7 @@ export class App extends React.Component<IAppProps, IAppState> {
     )
   }
 
-  private renderWorktreeToolbarButton(): JSX.Element | null {
+  private renderWorktreeToolbarButton(): React.JSX.Element | null {
     if (!enableWorktreeSupport()) {
       return null
     }
@@ -3962,7 +3964,7 @@ export class App extends React.Component<IAppProps, IAppState> {
   }
 
   // we currently only render one banner at a time
-  private renderBanner(): JSX.Element | null {
+  private renderBanner(): React.JSX.Element | null {
     // The inset light title bar style without the toolbar
     // can't support banners at the moment. So for the
     // no-repositories blank slate we'll have to live without

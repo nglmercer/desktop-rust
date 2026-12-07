@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { act } from 'react-dom/test-utils'
+import { act } from 'react'
 
 type TimerApi = 'Date' | 'setTimeout'
 

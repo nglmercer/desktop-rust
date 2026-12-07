@@ -65,7 +65,7 @@ interface IAboutProps {
 
 interface IUpdateInfoProps {
   readonly message: string
-  readonly richMessage?: JSX.Element
+  readonly richMessage?: React.JSX.Element
   readonly loading?: boolean
 }
 

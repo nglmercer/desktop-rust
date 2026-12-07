@@ -31,6 +31,7 @@ export function getTitleBarHeight() {
 }
 
 interface ITitleBarProps {
+  readonly children?: React.ReactNode
   /**
    * The current state of the Window, ie maximized, minimized full-screen etc.
    */

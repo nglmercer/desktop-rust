@@ -1,7 +1,6 @@
 import * as React from 'react'
-import { OcticonSymbol, OcticonSymbolVariant } from '.'
+import { OcticonSymbol, OcticonSymbolVariant, OcticonSymbolVariants } from '.'
 import { classNames } from '../../lib/classnames'
-import ReactDOM from 'react-dom'
 import { createObservableRef } from '../lib/observable-ref'
 import { Tooltip, TooltipDirection } from '../lib/tooltip'
 
@@ -160,7 +159,42 @@ export function createOcticonElement(
   if (className !== undefined) {
     wrapper.classList.add(className)
   }
-  const octicon = <Octicon symbol={symbol} />
-  ReactDOM.render(octicon, wrapper)
+  const height = 16
+  let variant: OcticonSymbolVariant | undefined
+  if ('p' in symbol && Array.isArray(symbol.p)) {
+    variant = symbol as OcticonSymbolVariant
+  } else {
+    const variants = symbol as OcticonSymbolVariants
+    const naturalHeights = Object.keys(variants)
+      .map(h => parseInt(h, 10))
+      .filter(h => Number.isFinite(h))
+    if (naturalHeights.length > 0) {
+      const naturalHeight = naturalHeights.reduce(
+        (acc, height) => (height <= 16 ? height : acc),
+        naturalHeights[0]
+      )
+      variant = variants[naturalHeight]
+    }
+  }
+
+  if (variant === undefined) {
+    return wrapper
+  }
+
+  const width = height * (variant.w / variant.h)
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.setAttribute('class', 'octicon')
+  svg.setAttribute('version', '1.1')
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+  svg.setAttribute('tabIndex', '-1')
+  svg.setAttribute('height', height.toString())
+  svg.setAttribute('width', width.toString())
+  for (const d of variant.p) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', d)
+    svg.appendChild(path)
+  }
+  wrapper.appendChild(svg)
   return wrapper
 }

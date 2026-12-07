@@ -243,8 +243,8 @@ const renderManualConflictedFile: React.FunctionComponent<{
 
 function renderConflictedFileWrapper(
   path: string,
-  content: JSX.Element
-): JSX.Element {
+  content: React.JSX.Element
+): React.JSX.Element {
   return (
     <li key={path} className="unmerged-file-status-conflicts">
       <Octicon symbol={octicons.fileCode} className="file-octicon" />

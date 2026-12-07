@@ -53,7 +53,7 @@ export class IssuesAutocompletionProvider
     return this.issuesStore.getIssuesMatching(this.repository, text)
   }
 
-  public renderItem(item: IIssueHit, selected: boolean): JSX.Element {
+  public renderItem(item: IIssueHit, selected: boolean): React.JSX.Element {
     // Keyboard users never focus the list itself, they move the selection with
     // the arrow keys while focus stays in the input, so the selected item is
     // what stands in for focus here. There's no pointer to anchor to in that

@@ -20,6 +20,7 @@ Object.assign(globalThis, {
   },
   __DEV__: false,
   __TEST__: true,
+  IS_REACT_ACT_ENVIRONMENT: true,
   __DEV_SECRETS__: false,
   __APP_NAME__: packageInfo.productName,
   __APP_VERSION__: packageInfo.version,

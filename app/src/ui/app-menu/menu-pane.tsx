@@ -97,7 +97,7 @@ interface IMenuPaneProps {
    * the typed character if such an menu item exists. */
   readonly allowFirstCharacterNavigation?: boolean
 
-  readonly renderLabel?: (item: MenuItem) => JSX.Element | undefined
+  readonly renderLabel?: (item: MenuItem) => React.JSX.Element | undefined
 
   /** Optional callback for capturing a ref to the menu pane element */
   readonly onRef?: (depth: number, element: HTMLDivElement | null) => void
@@ -255,7 +255,7 @@ export class MenuPane extends React.Component<IMenuPaneProps> {
     }
   }
 
-  public render(): JSX.Element {
+  public render(): React.JSX.Element {
     const className = classNames('menu-pane', this.props.className)
 
     return (

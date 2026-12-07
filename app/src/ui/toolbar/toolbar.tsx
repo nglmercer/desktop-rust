@@ -1,6 +1,7 @@
 import * as React from 'react'
 
 interface IToolbarProps {
+  readonly children?: React.ReactNode
   readonly id?: string
 }
 

@@ -127,7 +127,7 @@ export class UserAutocompletionProvider
     return this.getUserAutocompletionItems(text, false)
   }
 
-  public renderItem(item: UserHit): JSX.Element {
+  public renderItem(item: UserHit): React.JSX.Element {
     if (item.kind === 'known-user' && this.account) {
       const user: IAvatarUser = {
         name: item.name ?? item.username,

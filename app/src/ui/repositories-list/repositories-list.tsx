@@ -202,7 +202,7 @@ export class RepositoriesList extends React.Component<
 
   private renderRowFocusTooltip = (
     item: IRepositoryListItem
-  ): JSX.Element | string | null => {
+  ): React.JSX.Element | string | null => {
     const { repository, aheadBehind, changedFilesCount } = item
     const gitHubRepo =
       repository instanceof Repository ? repository.gitHubRepository : null
