@@ -2,9 +2,9 @@
 
 ## Current implementation status
 
-This branch implements the initial direct migration to React 19: dependencies and types are upgraded, startup uses `createRoot`, the nested Octicon root and application `findDOMNode` uses are removed, transition compatibility is bridged, all `componentWillMount` implementations are moved to constructors or `componentDidMount`, and the concurrent-rendering regressions found by the suite are fixed in clone initialization, dialog submission, copy announcements, worktree creation and tests.
+This branch implements the direct migration to React 19: dependencies and types are upgraded, startup uses `createRoot`, the nested Octicon root and application `findDOMNode` uses are removed, transition compatibility is bridged, and the concurrent-rendering regressions found by the suite are fixed in clone initialization, dialog submission, copy announcements, worktree creation and tests.
 
-Remaining lifecycle work is 22 `componentWillReceiveProps` and 3 `componentWillUpdate` implementations. They still run in React 19, but must be migrated before StrictMode can be enabled.
+All legacy `componentWillMount`, `componentWillReceiveProps` and `componentWillUpdate` implementations have been migrated to constructors, `componentDidMount`, `componentDidUpdate` or `getSnapshotBeforeUpdate` as appropriate. StrictMode is not enabled yet; the next validation phase is concurrent/StrictMode behavior auditing.
 
 ## Original proposal
 
@@ -22,7 +22,7 @@ Current direct React usage in `app/src`:
 |---|---:|---|
 | Legacy mount API | 2 `ReactDOM.render` call sites | Removed; use `createRoot` once at startup and eliminate the nested Octicon render |
 | `findDOMNode` | 10 direct uses | Removed; replace with explicit refs |
-| Legacy lifecycles | 0 `componentWillMount`, 22 `componentWillReceiveProps`, 3 `componentWillUpdate` | `componentWillReceiveProps`/`componentWillUpdate` must still be migrated before Strict Mode/concurrent validation |
+| Legacy lifecycles | 0 `componentWillMount`, 0 `componentWillReceiveProps`, 0 `componentWillUpdate` | Lifecycle modernization is complete; StrictMode validation remains pending |
 | Portals | 1 `createPortal` use | Still supported |
 | Legacy context/string refs | none found | No migration needed |
 | Class components | about 327 | Can remain initially |

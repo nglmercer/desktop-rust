@@ -236,6 +236,11 @@ interface IAugmentedSectionFilterListState<T extends IFilterListItem> {
   readonly filterValueChanged: boolean
   // Indices of groups in the filtered list
   readonly groups: ReadonlyArray<number>
+  readonly lastGroups: IAugmentedSectionFilterListProps<T>['groups']
+  readonly lastFilterText: IAugmentedSectionFilterListProps<T>['filterText']
+  readonly lastSelectedItems: IAugmentedSectionFilterListProps<T>['selectedItems']
+  readonly lastFilterMethod: IAugmentedSectionFilterListProps<T>['filterMethod']
+  readonly lastRenderGroupHeader: IAugmentedSectionFilterListProps<T>['renderGroupHeader']
 }
 
 /** A List which includes the ability to filter based on its contents. */
@@ -255,13 +260,7 @@ export class AugmentedSectionFilterList<
       this.filterTextBox = props.filterTextBox
     }
 
-    this.state = createStateUpdate(props, null)
-  }
-
-  public componentWillReceiveProps(
-    nextProps: IAugmentedSectionFilterListProps<T>
-  ) {
-    this.setState(createStateUpdate(nextProps, this.state))
+    this.state = createStateUpdateWithProps(props, null)
   }
 
   public componentDidUpdate(
@@ -389,6 +388,18 @@ export class AugmentedSectionFilterList<
   }
 
   public render() {
+    if (
+      this.state.lastGroups !== this.props.groups ||
+      this.state.lastFilterText !== this.props.filterText ||
+      this.state.lastSelectedItems !== this.props.selectedItems ||
+      this.state.lastFilterMethod !== this.props.filterMethod ||
+      this.state.lastRenderGroupHeader !== this.props.renderGroupHeader
+    ) {
+      // React retries the render immediately after this update, before any
+      // inconsistent rows derived from the previous props can be committed.
+      this.setState(createStateUpdateWithProps(this.props, this.state))
+    }
+
     return (
       <div className={classnames('filter-list', this.props.className)}>
         {this.renderLiveContainer()}
@@ -891,6 +902,20 @@ function createStateUpdate<T extends IFilterListItem>(
     filterValue: filter,
     filterValueChanged,
     groups: groupIndices,
+  }
+}
+
+function createStateUpdateWithProps<T extends IFilterListItem>(
+  props: IAugmentedSectionFilterListProps<T>,
+  state: IAugmentedSectionFilterListState<T> | null
+): IAugmentedSectionFilterListState<T> {
+  return {
+    ...createStateUpdate(props, state),
+    lastGroups: props.groups,
+    lastFilterText: props.filterText,
+    lastSelectedItems: props.selectedItems,
+    lastFilterMethod: props.filterMethod,
+    lastRenderGroupHeader: props.renderGroupHeader,
   }
 }
 

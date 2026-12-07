@@ -75,43 +75,6 @@ export class Integrations extends React.Component<
     }
   }
 
-  public async componentWillReceiveProps(
-    nextProps: IIntegrationsPreferencesProps
-  ) {
-    this.customEditorDraft = nextProps.customEditor
-    this.customShellDraft = nextProps.customShell
-    const editors = nextProps.availableEditors
-    let selectedExternalEditor = nextProps.selectedExternalEditor
-    if (editors.length) {
-      const indexOf = selectedExternalEditor
-        ? editors.indexOf(selectedExternalEditor)
-        : -1
-      if (indexOf === -1) {
-        selectedExternalEditor = editors[0]
-        nextProps.onSelectedEditorChanged(selectedExternalEditor)
-      }
-    }
-
-    const shells = nextProps.availableShells
-    let selectedShell = nextProps.selectedShell
-    if (shells.length) {
-      const indexOf = shells.indexOf(selectedShell)
-      if (indexOf === -1) {
-        selectedShell = shells[0]
-        nextProps.onSelectedShellChanged(selectedShell)
-      }
-    }
-    this.setState({
-      selectedExternalEditor,
-      selectedShell,
-      useCustomEditor: nextProps.useCustomEditor,
-      useCustomShell: nextProps.useCustomShell,
-      customShell: nextProps.customShell,
-      customEditor: nextProps.customEditor,
-      copilotAppPath: nextProps.copilotAppPath,
-    })
-  }
-
   public componentDidMount(): void {
     if (enableCustomIntegration()) {
       const {
@@ -140,6 +103,20 @@ export class Integrations extends React.Component<
     prevProps: IIntegrationsPreferencesProps,
     prevState: IIntegrationsPreferencesState
   ): void {
+    if (
+      prevProps.availableEditors !== this.props.availableEditors ||
+      prevProps.selectedExternalEditor !== this.props.selectedExternalEditor ||
+      prevProps.availableShells !== this.props.availableShells ||
+      prevProps.selectedShell !== this.props.selectedShell ||
+      prevProps.useCustomEditor !== this.props.useCustomEditor ||
+      prevProps.useCustomShell !== this.props.useCustomShell ||
+      prevProps.customEditor !== this.props.customEditor ||
+      prevProps.customShell !== this.props.customShell ||
+      prevProps.copilotAppPath !== this.props.copilotAppPath
+    ) {
+      this.syncStateFromProps()
+    }
+
     // When the user switches to the custom editor or shell, we want to focus the
     // path input field.
     if (!prevState.useCustomEditor && this.state.useCustomEditor) {
@@ -149,6 +126,41 @@ export class Integrations extends React.Component<
     if (!prevState.useCustomShell && this.state.useCustomShell) {
       this.customShellFormRef.current?.focus()
     }
+  }
+
+  private syncStateFromProps() {
+    this.customEditorDraft = this.props.customEditor
+    this.customShellDraft = this.props.customShell
+    const editors = this.props.availableEditors
+    let selectedExternalEditor = this.props.selectedExternalEditor
+    if (editors.length) {
+      const indexOf = selectedExternalEditor
+        ? editors.indexOf(selectedExternalEditor)
+        : -1
+      if (indexOf === -1) {
+        selectedExternalEditor = editors[0]
+        this.props.onSelectedEditorChanged(selectedExternalEditor)
+      }
+    }
+
+    const shells = this.props.availableShells
+    let selectedShell = this.props.selectedShell
+    if (shells.length) {
+      const indexOf = shells.indexOf(selectedShell)
+      if (indexOf === -1) {
+        selectedShell = shells[0]
+        this.props.onSelectedShellChanged(selectedShell)
+      }
+    }
+    this.setState({
+      selectedExternalEditor,
+      selectedShell,
+      useCustomEditor: this.props.useCustomEditor,
+      useCustomShell: this.props.useCustomShell,
+      customShell: this.props.customShell,
+      customEditor: this.props.customEditor,
+      copilotAppPath: this.props.copilotAppPath,
+    })
   }
 
   private onSelectedEditorChanged = (

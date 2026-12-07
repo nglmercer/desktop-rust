@@ -59,11 +59,10 @@ export class UnreachableCommitsDialog extends React.Component<
     }
   }
 
-  public componentWillUpdate(nextProps: IUnreachableCommitsDialogProps) {
-    const currentSelectedTab = this.props.selectedTab
-    const selectedTab = nextProps.selectedTab
+  public componentDidUpdate(prevProps: IUnreachableCommitsDialogProps) {
+    const selectedTab = this.props.selectedTab
 
-    if (currentSelectedTab !== selectedTab) {
+    if (prevProps.selectedTab !== selectedTab) {
       this.setState({ selectedTab })
     }
   }

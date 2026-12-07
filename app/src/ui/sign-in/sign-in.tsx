@@ -65,12 +65,10 @@ export class SignIn extends React.Component<ISignInProps, ISignInState> {
         this.dialogRef.current?.focusFirstSuitableChild()
       }
     }
-  }
 
-  public componentWillReceiveProps(nextProps: ISignInProps) {
     if (
-      this.props.signInState?.kind !== SignInStep.Success &&
-      nextProps.signInState?.kind === SignInStep.Success
+      prevProps.signInState?.kind !== SignInStep.Success &&
+      this.props.signInState?.kind === SignInStep.Success
     ) {
       // The result callback may already have closed this and its parent dialog.
       this.props.dispatcher.closePopup(PopupType.SignIn)

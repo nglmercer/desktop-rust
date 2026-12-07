@@ -97,37 +97,24 @@ export class CompareSidebar extends React.Component<
     this.state = { focusedBranch: null }
   }
 
-  public componentWillReceiveProps(nextProps: ICompareSidebarProps) {
-    const newFormState = nextProps.compareState.formState
-    const oldFormState = this.props.compareState.formState
+  public componentDidUpdate(prevProps: ICompareSidebarProps) {
+    const newFormState = this.props.compareState.formState
+    const oldFormState = prevProps.compareState.formState
 
     if (
       newFormState.kind !== oldFormState.kind &&
       newFormState.kind === HistoryTabMode.History
     ) {
-      this.setState({
-        focusedBranch: null,
-      })
-      return
-    }
-
-    if (
+      this.setState({ focusedBranch: null })
+    } else if (
       newFormState.kind !== HistoryTabMode.History &&
-      oldFormState.kind !== HistoryTabMode.History
+      oldFormState.kind !== HistoryTabMode.History &&
+      oldFormState.comparisonBranch.name !== newFormState.comparisonBranch.name
     ) {
-      const oldBranch = oldFormState.comparisonBranch
-      const newBranch = newFormState.comparisonBranch
-
-      if (oldBranch.name !== newBranch.name) {
-        // ensure the focused branch is in sync with the chosen branch
-        this.setState({
-          focusedBranch: newBranch,
-        })
-      }
+      // ensure the focused branch is in sync with the chosen branch
+      this.setState({ focusedBranch: newFormState.comparisonBranch })
     }
-  }
 
-  public componentDidUpdate(prevProps: ICompareSidebarProps) {
     const { showBranchList } = this.props.compareState
 
     if (showBranchList === prevProps.compareState.showBranchList) {

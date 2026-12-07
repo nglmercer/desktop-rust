@@ -129,28 +129,43 @@ export class CreateBranch extends React.Component<
     }
   }
 
-  public componentWillReceiveProps(nextProps: ICreateBranchProps) {
+  public componentDidUpdate(prevProps: ICreateBranchProps) {
+    const relevantPropsChanged =
+      prevProps.repository !== this.props.repository ||
+      prevProps.tip !== this.props.tip ||
+      prevProps.defaultBranch !== this.props.defaultBranch ||
+      prevProps.upstreamDefaultBranch !== this.props.upstreamDefaultBranch ||
+      prevProps.allBranches !== this.props.allBranches ||
+      prevProps.initialName !== this.props.initialName ||
+      prevProps.accounts !== this.props.accounts ||
+      prevProps.cachedRepoRulesets !== this.props.cachedRepoRulesets ||
+      prevProps.upstreamGitHubRepository !== this.props.upstreamGitHubRepository
+
+    if (!relevantPropsChanged) {
+      return
+    }
+
     this.setState({
-      startPoint: getStartPoint(nextProps, this.state.startPoint),
+      startPoint: getStartPoint(this.props, this.state.startPoint),
     })
 
     if (!this.state.isCreatingBranch) {
       const defaultStartPoint = getStartPoint(
-        nextProps,
+        this.props,
         StartPoint.UpstreamDefaultBranch
       )
 
       this.setState({
-        tipAtCreateStart: nextProps.tip,
+        tipAtCreateStart: this.props.tip,
         defaultBranchAtCreateStart: getBranchForStartPoint(
           defaultStartPoint,
-          nextProps
+          this.props
         ),
       })
     }
 
-    if (nextProps.initialName.length > 0) {
-      this.checkBranchRules(nextProps.initialName)
+    if (this.props.initialName.length > 0) {
+      this.checkBranchRules(this.props.initialName)
     }
   }
 

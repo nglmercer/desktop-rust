@@ -266,21 +266,19 @@ export class ExpandableCommitSummary extends React.Component<
     }
   }
 
-  public componentWillUpdate(nextProps: IExpandableCommitSummaryProps) {
-    if (
-      nextProps.selectedCommits.length !== this.props.selectedCommits.length ||
-      !nextProps.selectedCommits.every((nextCommit, i) =>
-        messageEquals(nextCommit, this.props.selectedCommits[i])
-      )
-    ) {
-      this.setState(createState(false, nextProps))
-    }
-  }
-
   public componentDidUpdate(
     prevProps: IExpandableCommitSummaryProps,
     prevState: IExpandableCommitSummaryState
   ) {
+    if (
+      this.props.selectedCommits.length !== prevProps.selectedCommits.length ||
+      !this.props.selectedCommits.every((commit, i) =>
+        messageEquals(commit, prevProps.selectedCommits[i])
+      )
+    ) {
+      this.setState(createState(false, this.props))
+    }
+
     // No need to check if it overflows if we're expanded
     if (!this.props.isExpanded) {
       // If the body has changed or we've just toggled the expanded

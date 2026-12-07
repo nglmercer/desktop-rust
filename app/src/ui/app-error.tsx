@@ -59,16 +59,6 @@ export class AppError extends React.Component<IAppErrorProps, IAppErrorState> {
     }
   }
 
-  public componentWillReceiveProps(nextProps: IAppErrorProps) {
-    const error = nextProps.error
-
-    // We keep the currently shown error until it has disappeared
-    // from the first spot in the application error queue.
-    if (error !== this.state.error) {
-      this.setState({ error, disabled: false })
-    }
-  }
-
   private showPreferencesDialog = () => {
     this.props.onDismissed()
 
@@ -231,6 +221,14 @@ export class AppError extends React.Component<IAppErrorProps, IAppErrorState> {
     prevProps: IAppErrorProps,
     prevState: IAppErrorState
   ) {
+    const error = this.props.error
+
+    // We keep the currently shown error until it has disappeared
+    // from the first spot in the application error queue.
+    if (error !== this.state.error) {
+      this.setState({ error, disabled: false })
+    }
+
     if (prevState.error !== this.state.error) {
       this.scrollToBottomOfGitErrorMessage()
     }

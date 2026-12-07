@@ -120,18 +120,26 @@ export class PullRequestList extends React.Component<
     }
   }
 
-  public componentWillReceiveProps(nextProps: IPullRequestListProps) {
-    const group = createListItems(nextProps.pullRequests)
+  public componentDidUpdate(prevProps: IPullRequestListProps) {
+    if (
+      prevProps.pullRequests === this.props.pullRequests &&
+      prevProps.selectedPullRequest === this.props.selectedPullRequest &&
+      prevProps.isLoadingPullRequests === this.props.isLoadingPullRequests
+    ) {
+      return
+    }
+
+    const group = createListItems(this.props.pullRequests)
     const selectedItem = resolveSelectedItem(
       group,
-      nextProps,
+      this.props,
       this.state.selectedItem
     )
 
     const loadingStarted =
-      !this.props.isLoadingPullRequests && nextProps.isLoadingPullRequests
+      !prevProps.isLoadingPullRequests && this.props.isLoadingPullRequests
     const loadingComplete =
-      this.props.isLoadingPullRequests && !nextProps.isLoadingPullRequests
+      prevProps.isLoadingPullRequests && !this.props.isLoadingPullRequests
     const numPullRequests = this.props.pullRequests.length
     const plural = numPullRequests === 1 ? '' : 's'
     const screenReaderStateMessage = loadingStarted

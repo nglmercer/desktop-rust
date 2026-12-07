@@ -183,6 +183,16 @@ interface IFilterListState<T extends IFilterListItem, GroupIdentifier> {
   readonly selectedRow: number
   readonly filterValue: string
   readonly filterValueChanged: boolean
+  readonly lastGroups: IFilterListProps<T, GroupIdentifier>['groups']
+  readonly lastFilterText: IFilterListProps<T, GroupIdentifier>['filterText']
+  readonly lastSelectedItem: IFilterListProps<
+    T,
+    GroupIdentifier
+  >['selectedItem']
+  readonly lastRenderGroupHeader: IFilterListProps<
+    T,
+    GroupIdentifier
+  >['renderGroupHeader']
 }
 
 /**
@@ -216,13 +226,7 @@ export class FilterList<
       this.filterTextBox = props.filterTextBox
     }
 
-    this.state = createStateUpdate(props, null)
-  }
-
-  public componentWillReceiveProps(
-    nextProps: IFilterListProps<T, GroupIdentifier>
-  ) {
-    this.setState(createStateUpdate(nextProps, this.state))
+    this.state = createStateUpdateWithProps(props, null)
   }
 
   public componentDidUpdate(
@@ -320,6 +324,17 @@ export class FilterList<
   }
 
   public render() {
+    if (
+      this.state.lastGroups !== this.props.groups ||
+      this.state.lastFilterText !== this.props.filterText ||
+      this.state.lastSelectedItem !== this.props.selectedItem ||
+      this.state.lastRenderGroupHeader !== this.props.renderGroupHeader
+    ) {
+      // React retries the render immediately after this update, before any
+      // inconsistent rows derived from the previous props can be committed.
+      this.setState(createStateUpdateWithProps(this.props, this.state))
+    }
+
     return (
       <div className={classnames('filter-list', this.props.className)}>
         {this.renderLiveContainer()}
@@ -653,6 +668,19 @@ function createStateUpdate<T extends IFilterListItem, GroupIdentifier>(
     selectedRow,
     filterValue: filter,
     filterValueChanged,
+  }
+}
+
+function createStateUpdateWithProps<T extends IFilterListItem, GroupIdentifier>(
+  props: IFilterListProps<T, GroupIdentifier>,
+  state: IFilterListState<T, GroupIdentifier> | null
+): IFilterListState<T, GroupIdentifier> {
+  return {
+    ...createStateUpdate(props, state),
+    lastGroups: props.groups,
+    lastFilterText: props.filterText,
+    lastSelectedItem: props.selectedItem,
+    lastRenderGroupHeader: props.renderGroupHeader,
   }
 }
 

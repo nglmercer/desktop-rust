@@ -142,8 +142,24 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
     this.receiveProps(props)
   }
 
-  public componentWillReceiveProps(nextProps: IChangesSidebarProps) {
-    this.receiveProps(nextProps)
+  public componentDidUpdate(prevProps: IChangesSidebarProps) {
+    if (
+      this.autocompletionProviders === null ||
+      prevProps.emoji.size === 0 ||
+      this.props.repository.hash !== prevProps.repository.hash ||
+      this.props.accounts !== prevProps.accounts ||
+      this.props.issuesStore !== prevProps.issuesStore ||
+      this.props.gitHubUserStore !== prevProps.gitHubUserStore
+    ) {
+      this.autocompletionProviders = buildAutocompletionProviders(
+        this.props.repository,
+        this.props.dispatcher,
+        this.props.emoji,
+        this.props.issuesStore,
+        this.props.gitHubUserStore,
+        this.props.accounts
+      )
+    }
   }
 
   private receiveProps(props: IChangesSidebarProps) {

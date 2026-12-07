@@ -158,9 +158,9 @@ export class RelativeTime extends React.Component<
     this.updateWithDate(this.props.date)
   }
 
-  public componentWillReceiveProps(nextProps: IRelativeTimeProps) {
-    if (this.props.date !== nextProps.date) {
-      this.updateWithDate(nextProps.date)
+  public componentDidUpdate(prevProps: IRelativeTimeProps) {
+    if (this.props.date !== prevProps.date) {
+      this.updateWithDate(this.props.date)
     }
   }
 
