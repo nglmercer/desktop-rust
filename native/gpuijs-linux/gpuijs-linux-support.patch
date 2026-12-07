@@ -43,22 +43,22 @@ index 520caaf..08066ba 100644
          "tailwindcss": "^4",
        },
 @@ -935,6 +936,8 @@
- 
+
      "eventsource-parser": ["eventsource-parser@3.1.1", "", {}, "sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ=="],
- 
+
 +    "fake-indexeddb": ["fake-indexeddb@6.2.7", "", {}, "sha512-g0ghQ+BmU3CSZaHup5FigEAAtCmtNyxkrmID7OAeK2qONHghw1aQ2l2T1RxmfhP1H1tEXVRWArUTGVCk5832ww=="],
 +
      "fast-equals": ["fast-equals@5.4.5", "", {}, "sha512-yKEpcFuRPu/pTQL2VB8YKE2yFldrLlIsoWtJeBnAdqEhvu21OgkFT0C8njf/xYc2LSZGEr3K9JGjthHJxnVLvQ=="],
- 
+
      "fflate": ["fflate@0.8.3", "", {}, "sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA=="],
 @@ -1147,6 +1150,8 @@
- 
+
      "react-is": ["react-is@19.3.1", "", {}, "sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q=="],
- 
+
 +    "react-native-indexeddb-sqlite": ["react-native-indexeddb-sqlite@0.2.0", "", { "dependencies": { "fake-indexeddb": "6.2.7" } }, "sha512-O7T/1PB/6GgKQcWoiVL/LFdDEn/K/INT5AWDRgpZlYwzfsCXoU+2oRXrTWbG5aR3sfu2O0SmJSGq+gSvwSk0cw=="],
 +
      "react-reconciler": ["react-reconciler@0.34.0", "", { "dependencies": { "scheduler": "^0.28.0" }, "peerDependencies": { "react": "^19.3.0" } }, "sha512-eVibvB1fc9j5Qf1KRkiM3GzRPBdjg2P6G6QV2f3P6Eb3OGMxRBhdg2rrUwjbV5JrQaJj8nOa8uajmmJA5tJWjQ=="],
- 
+
      "react-redux": ["react-redux@9.3.0", "", { "dependencies": { "@types/use-sync-external-store": "^0.0.6", "use-sync-external-store": "^1.4.0" }, "peerDependencies": { "@types/react": "^18.2.25 || ^19", "react": "^18.0 || ^19", "redux": "^5.0.0" }, "optionalPeers": ["@types/react", "redux"] }, "sha512-KQopgqFo/p/fgmAs5qz6p5RWaNAzq40WAu7fJIXnQpYxFPbJYtsJPWvGeF2rOBaY/kEuV77AVsX8TsQzKm+A/g=="],
 diff --git a/js/package.json b/js/package.json
 index c5c2837..c96e1cc 100644
@@ -78,7 +78,7 @@ index d392119..f3e1869 100644
 +++ b/js/src/dom.test.js
 @@ -26,6 +26,10 @@ const fromHost = async (msg) => {
  };
- 
+
  const checks = {
 +  "documentElement styles the real root node": () => {
 +    document.documentElement.style.setProperty("zoom", "1.5");
@@ -94,7 +94,7 @@ index 0395845..1d049b1 100644
 @@ -8,7 +8,7 @@
  // The renderer's node primitives and events (see `createEditing`).
  let dom = null;
- 
+
 -const isText = (n) => n != null && typeof n.text === "string" && n.type === undefined && n.nodeType !== 8;
 +const isText = (n) => n != null && typeof n.text === "string" && n.tag === undefined && n.nodeType !== 8;
  const kidsOf = (n) => n?.kids ?? [];
@@ -124,7 +124,7 @@ index 0395845..1d049b1 100644
  }
 -const hasContent = (block) => leaves(block).some((n) => n.type === "br" || n.text.length);
 +const hasContent = (block) => leaves(block).some((n) => n.tag === "br" || n.text.length);
- 
+
  const segmenters = {};
  const segmenter = (granularity) => (segmenters[granularity] ??= new Intl.Segmenter(undefined, { granularity }));
 @@ -589,15 +589,15 @@ function leafPoint(node, offset) {
@@ -143,7 +143,7 @@ index 0395845..1d049b1 100644
  // A (text node | <br>, offset) as a DOM point.
 -const domPoint = (leaf, offset) => (leaf.type === "br" ? [leaf.parent, indexOf(leaf) + offset] : [leaf, offset]);
 +const domPoint = (leaf, offset) => (leaf.tag === "br" ? [leaf.parent, indexOf(leaf) + offset] : [leaf, offset]);
- 
+
  /** Where the caret goes from `point`, one `granularity` step on: null at the host's end. */
  function moved([node, offset], forward, granularity, host) {
 @@ -617,7 +617,7 @@ function moved([node, offset], forward, granularity, host) {
@@ -193,7 +193,7 @@ index d8d9a84..e2f210d 100644
 -  expect(records.some((r) => r.type === "childList" && r.target === root && r.addedNodes[0]?.type === "p")).toBe(true);
 +  expect(records.some((r) => r.type === "childList" && r.target === root && r.addedNodes[0]?.tag === "p")).toBe(true);
  });
- 
+
  test("Range: text across nodes, deleting, comparing, and the selection kept live", async () => {
 diff --git a/js/src/env.js b/js/src/env.js
 index 430fb02..a79656a 100644
@@ -219,7 +219,7 @@ index 430fb02..a79656a 100644
 +import { nodeSqlite } from "react-native-indexeddb-sqlite/node";
  import * as webgl from "./webgl.js";
  import { DataTransfer, MutationObserver, Range, Selection, StaticRange, selection } from "./editing.js";
- 
+
 @@ -49,6 +55,13 @@ const classList = {
    remove: (...c) => (c.forEach((x) => classes.delete(x)), setClasses()),
    contains: (c) => classes.has(c),
@@ -348,7 +348,7 @@ index 430fb02..a79656a 100644
    querySelector: (selector) => queryAll(selector)[0] ?? null,
 @@ -524,6 +583,25 @@ g.document = target({
  });
- 
+
  phased(g.document);
 +// react-dom delegates most events at the document instead of putting props on host nodes. gpuijs
 +// only asks the host for events something in the tree listens for, so mirror document listener
@@ -375,7 +375,7 @@ index 430fb02..a79656a 100644
 @@ -549,7 +627,50 @@ setTimeout(() => {
    g.dispatchEvent(new Event("load"));
  });
- 
+
 +// A dev server would serve public/ at the page origin. Resolve relative URLs like a browser and
 +// answer root-relative files that exist there; API paths still go to the real origin.
 +{
@@ -422,7 +422,7 @@ index 430fb02..a79656a 100644
 +
  g.navigator ??= {};
  g.navigator.language ??= "en-US";
- 
+
 diff --git a/js/src/indexeddb.test.js b/js/src/indexeddb.test.js
 new file mode 100644
 index 0000000..f465ef2
@@ -495,7 +495,7 @@ index 9c2e060..5323042 100644
    play() {
      if (this.media.paused) {
 diff --git a/js/src/renderer.js b/js/src/renderer.js
-index 3634664..73f0136 100644
+index 3634664..00e651a 100644
 --- a/js/src/renderer.js
 +++ b/js/src/renderer.js
 @@ -243,9 +243,9 @@ const escapeText = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace
@@ -521,7 +521,7 @@ index 3634664..73f0136 100644
 +  const kids = n.tag === "template" ? n.content.childNodes : n.childNodes;
 +  return out + kids.map(serialize).join("") + `</${n.tag}>`;
  }
- 
+
  // Bun clears an event's stop flags when a native dispatch ends, and gpuijs dispatches one event
 @@ -298,7 +298,7 @@ function propagate(event, target, outerCaptured = false) {
    trackStops(event);
@@ -785,7 +785,7 @@ index 3634664..73f0136 100644
 +  for (let e = n; e?.tag; e = e.parent) if (e.tag === "svg") svg = e;
    return svg;
  }
- 
+
 -const REFLECTED = ["type", "value", "placeholder", "title", "name", "href", "src", "checked", "disabled"];
 +const REFLECTED = ["type", "placeholder", "title", "name", "href", "src", "checked", "disabled"];
  const BOOLEAN = new Set(["checked", "disabled"]);
@@ -975,7 +975,7 @@ index 3634664..73f0136 100644
      inst.sheet.textContent = html?.__html ?? (typeof children === "string" ? children : "");
 @@ -1752,10 +1811,12 @@ export function createRenderer(send, sheets) {
      preparePortalMount() {},
- 
+
      createInstance(type, props, _root, _context, fiber) {
 -      const inst = node({ hid: nextId++, type, props, fiber, parent: null, seq: 0, _value: props.value ?? props.defaultValue });
 -      // `type` is the tag; `input.type = "text"` (flatpickr) writes an attribute React owns.
@@ -989,7 +989,7 @@ index 3634664..73f0136 100644
        instances.set(inst.hid, inst);
        inst.wired = wire(inst);
        ops.push({ el: [inst.hid, type, inst.wired] });
-@@ -1976,7 +2037,23 @@ export function createRenderer(send, sheets) {
+@@ -1976,7 +2037,24 @@ export function createRenderer(send, sheets) {
      if (msg.type === "benchQuery") {
        const el = body.querySelectorAll(msg.selector)[msg.index ?? 0];
        const r = el?.getBoundingClientRect();
@@ -1004,6 +1004,7 @@ index 3634664..73f0136 100644
 +            height: r.height,
 +            value: el.value ?? null,
 +            checked: el.checked ?? null,
++            disabled: el.disabled ?? null,
 +            text: (el.textContent ?? "").slice(0, 240),
 +            scrollTop: el.scrollTop ?? 0,
 +            scrollHeight: el.scrollHeight ?? 0,
@@ -1014,7 +1015,7 @@ index 3634664..73f0136 100644
        return send({ t: "bench", req: msg.req, rect });
      }
      if (msg.type === "benchSettle") return setTimeout(() => send({ t: "bench", req: msg.req }), 0);
-@@ -2066,7 +2143,7 @@ export function createRenderer(send, sheets) {
+@@ -2066,7 +2144,7 @@ export function createRenderer(send, sheets) {
          // on Escape and move on arrow keys in their own onKeyDown. Fields report their own keys.
          const { t, id, type, ...init } = msg;
          const dom = Object.assign(new Event(type, { bubbles: true, cancelable: true }), init);
@@ -1023,7 +1024,7 @@ index 3634664..73f0136 100644
          if (!el) {
            propagate(dom, body);
            return void keyDefault(msg, dom.defaultPrevented);
-@@ -2087,7 +2164,7 @@ export function createRenderer(send, sheets) {
+@@ -2087,7 +2165,7 @@ export function createRenderer(send, sheets) {
        // up to `document`, all before any effect React runs for it (Radix registers outside-press
        // listeners after opening). Cancelling in capture cancels for React too: Radix Select ignores
        // the release of the press that opened it that way.
@@ -1032,7 +1033,7 @@ index 3634664..73f0136 100644
        const dom = (types ?? []).map(([type, bubbles]) => newDomEvent(type, target, msg, bubbles));
        for (const e of dom) captureOutside(e);
        const event = fire(target, msg.type, msg, dom.some((e) => e.defaultPrevented));
-@@ -2104,7 +2181,7 @@ export function createRenderer(send, sheets) {
+@@ -2104,7 +2182,7 @@ export function createRenderer(send, sheets) {
    // The element under the pointer inside an <svg> at or below `node`: the host draws the svg as
    // one image and only knows its box, so the element is found by geometry. Null off any drawing.
    function svgTarget(node, x, y) {
@@ -1041,7 +1042,7 @@ index 3634664..73f0136 100644
      for (const svg of svgs.reverse()) {
        // The pointer can reach a drawing that nothing measured yet (the listener is its container):
        // its box is asked for and reported by the next frame. Laying out on the spot would block
-@@ -2129,16 +2206,16 @@ export function createRenderer(send, sheets) {
+@@ -2129,16 +2207,16 @@ export function createRenderer(send, sheets) {
      flush();
      const chain = (n) => {
        const out = [];
@@ -1061,7 +1062,7 @@ index 3634664..73f0136 100644
      if (prev) for (const type of ["pointerout", "mouseout"]) domEvent(type, prev, msg, true);
      for (const n of from.filter((n) => !to.includes(n))) {
        for (const type of ["pointerleave", "mouseleave"]) domEvent(type, n, msg, false);
-@@ -2247,14 +2324,14 @@ export function createRenderer(send, sheets) {
+@@ -2247,14 +2325,14 @@ export function createRenderer(send, sheets) {
    // A click's default actions for checkable inputs: one toggles itself, and a label clicks its
    // control (a radio hidden `sr-only` behind a styled dot) or focuses a text field.
    function activate(target) {
@@ -1079,7 +1080,7 @@ index 3634664..73f0136 100644
          const id = n.props.htmlFor;
          const control = id != null ? [...instances.values()].find((i) => i.props?.id === id) : subtree(n).find(LABELABLE);
          if (control && checkable(control)) {
-@@ -2264,7 +2341,7 @@ export function createRenderer(send, sheets) {
+@@ -2264,7 +2342,7 @@ export function createRenderer(send, sheets) {
          return;
        }
        // A button or link inside a label is what was clicked.
@@ -1088,14 +1089,14 @@ index 3634664..73f0136 100644
      }
    }
    function toggle(input) {
-@@ -2290,30 +2367,33 @@ export function createRenderer(send, sheets) {
+@@ -2290,30 +2368,33 @@ export function createRenderer(send, sheets) {
    // A key's default action once its listeners let it: Escape closes the topmost modal dialog.
    function keyDefault(msg, prevented) {
      if (prevented || editing.keydown(msg) || msg.key !== "Escape") return;
 -    [...instances.values()].findLast((n) => n.type === "dialog" && n.isModal)?.requestClose();
 +    [...instances.values()].findLast((n) => n.tag === "dialog" && n.isModal)?.requestClose();
    }
- 
+
    // The browser's default actions that submit a form: clicking a submit button, or Enter in a text field.
    function submitFrom(target, msg) {
      let source = null;
@@ -1128,7 +1129,7 @@ index 3634664..73f0136 100644
 +    while (dialog && dialog.tag !== "dialog") dialog = dialog.parent;
 +    dialog?.close(source.tag === "button" ? (source.getAttribute("value") ?? undefined) : undefined);
    }
- 
+
    return {
 diff --git a/js/src/renderer.test.js b/js/src/renderer.test.js
 index 4783290..0aef73d 100644
@@ -1145,7 +1146,7 @@ index 4783290..0aef73d 100644
 -  expect(sent.flatMap((m) => m.ops).filter((op) => op.set)).toHaveLength(1);
 +  expect(sent.flatMap((m) => m.ops ?? []).filter((op) => op.set)).toHaveLength(1);
  });
- 
+
  test("click bubbles to ancestors until stopPropagation", async () => {
 @@ -223,6 +223,11 @@ test("submit buttons and Enter submit their form", async () => {
    r.dispatch({ t: "event", type: "keydown", key: "a", id: input.hid });
@@ -1157,7 +1158,7 @@ index 4783290..0aef73d 100644
 +  button.parent.dispatchEvent(new Event("submit"));
 +  expect(submits).toEqual(["form", "form", "form", "plain", "form"]);
  });
- 
+
  test("submit buttons without handlers still ask the host for clicks", async () => {
 @@ -275,10 +280,10 @@ test("host nodes answer querySelectorAll, matches and closest", async () => {
    expect(root.querySelector("div.g.x > div")).toBe(item);
@@ -1184,7 +1185,7 @@ index 4783290..0aef73d 100644
 @@ -613,6 +618,24 @@ test("svg elements keep their tag's case in nodeName, html ones are uppercased",
    expect(r.createElement("div").nodeName).toBe("DIV");
  });
- 
+
 +test("a runtime style inserted into library DOM styles the whole document", async () => {
 +  let box;
 +  const sent = [];
@@ -1233,12 +1234,12 @@ index 61f514d..b1ab920 100644
 +++ b/js/src/svg-geometry.js
 @@ -156,7 +156,7 @@ function arc(x1, y1, rx, ry, deg, large, sweep, x2, y2) {
  }
- 
+
  const attr = (n, k) => parseFloat(n.props?.[k]) || 0;
 -const elements = (n) => (n.kids ?? []).filter((k) => k.type);
 +const elements = (n) => (n.kids ?? []).filter((k) => k.tag);
  const ownTransform = (n) => parseTransform(n.props?.transform);
- 
+
  function boundsOf(points) {
 @@ -176,7 +176,7 @@ const corners = ({ x, y, width, height }) => [[x, y], [x + width, y], [x, y + he
   * shortcut: tspan offsets (dx/dy) and text on a path are left out.
@@ -1257,10 +1258,10 @@ index 61f514d..b1ab920 100644
 +  for (let e = n; e?.tag && e.tag !== "svg"; e = e.parent) m = multiply(ownTransform(e), m);
    return m;
  }
- 
+
 @@ -241,14 +241,14 @@ function insidePolylines(lines, x, y) {
  }
- 
+
  function contains(n, x, y) {
 -  switch (n.type) {
 +  switch (n.tag) {
@@ -1282,7 +1283,7 @@ index 2e11c64..99731e4 100644
 @@ -1,9 +1,9 @@
  import { expect, test } from "bun:test";
  import { apply, bbox, hitTest, parseTransform, pathPolylines, rootBox } from "./svg-geometry.js";
- 
+
 -// Host-node-like elements: type, props, kids, parent.
 -const el = (type, props = {}, kids = []) => {
 -  const n = { type, props, kids };
@@ -1317,12 +1318,12 @@ index 195d82a..8fe9f49 100644
 +// The software WebGL context is a macOS OpenGL/CGL bridge for now.
 +const glTest = process.platform === "darwin" ? test : test.skip;
  import { createWebGLContext, translateShader } from "./webgl.js";
- 
+
  // A stand-in <canvas>: what a context reads of its element.
 @@ -29,7 +32,7 @@ function leftHalf(gl, p) {
  }
  const pixel = ({ width, data }, x, y) => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
- 
+
 -test("WebGL2 draws ESSL 3.00 into the canvas's buffer, read back top row first", () => {
 +glTest("WebGL2 draws ESSL 3.00 into the canvas's buffer, read back top row first", () => {
    const el = canvas(4, 2);
@@ -1331,7 +1332,7 @@ index 195d82a..8fe9f49 100644
 @@ -57,7 +60,7 @@ test("WebGL2 draws ESSL 3.00 into the canvas's buffer, read back top row first",
    expect(gl.getParameter(gl.FRAMEBUFFER_BINDING)).toBeNull();
  });
- 
+
 -test("WebGL1: ESSL 1.00, a vertex array object from its extension, and a flipped luminance texture", () => {
 +glTest("WebGL1: ESSL 1.00, a vertex array object from its extension, and a flipped luminance texture", () => {
    const el = canvas(2, 2);
@@ -1360,11 +1361,11 @@ index f4379d3..df8ce99 100644
 +        modifiers: Modifiers,
      },
  }
- 
+
 @@ -127,6 +136,24 @@ pub fn listen() -> Option<(UnboundedReceiver<Command>, Replies)> {
      Some((rx, replies))
  }
- 
+
 +impl Input {
 +    /// Text the platform input handler inserts for this input, if any. Modified shortcuts and
 +    /// named keys are key events only.
@@ -1479,7 +1480,7 @@ index f4379d3..df8ce99 100644
                      field.replace_text_in_range(None, text, window, cx)
                  });
 diff --git a/src/css/cascade.rs b/src/css/cascade.rs
-index 8776014..887cae4 100644
+index 8776014..92a0bb1 100644
 --- a/src/css/cascade.rs
 +++ b/src/css/cascade.rs
 @@ -27,6 +27,10 @@ pub struct Computed {
@@ -1567,7 +1568,16 @@ index 8776014..887cae4 100644
          ch: fonts(".SystemUIFont").unwrap_or(0.5),
          backdrop: white(),
          layout: ParentLayout::Flow,
-@@ -698,6 +718,7 @@ impl Walk<'_> {
+@@ -676,7 +696,7 @@ impl Walk<'_> {
+         });
+
+         let Cascaded {
+-            style,
++            mut style,
+             disp,
+             mut inherited,
+             fit_block,
+@@ -698,10 +718,20 @@ impl Walk<'_> {
              table,
              text_shadow,
              border_sides,
@@ -1575,7 +1585,20 @@ index 8776014..887cae4 100644
              bg_image,
              bg_layers,
              order,
-@@ -762,6 +783,8 @@ impl Walk<'_> {
+         } = self.memo_cascade(&base, &inline, parent);
++        // A modal dialog participates in the browser top layer even when an author
++        // class (Desktop's `.tooltip-host`) sets another `position`. gpui marks
++        // fixed boxes separately and represents the position itself as absolute.
++        let fixed = if node.tag == "dialog" && node.props.modal {
++            style.position = Some(gpui::Position::Absolute);
++            true
++        } else {
++            fixed
++        };
+         inherited.layout = ParentLayout::of(disp, &style);
+         inherited.containers = match &container {
+             Some(names) => {
+@@ -762,6 +792,8 @@ impl Walk<'_> {
          };
          let computed = Computed {
              color: inherited.color,
@@ -1584,7 +1607,7 @@ index 8776014..887cae4 100644
              case: inherited.case,
              ws: inherited.ws,
              no_pointer: inherited.no_pointer,
-@@ -795,6 +818,7 @@ impl Walk<'_> {
+@@ -795,6 +827,7 @@ impl Walk<'_> {
              table,
              text_shadow,
              border_sides,
@@ -1592,7 +1615,7 @@ index 8776014..887cae4 100644
              bg_image,
              bg_layers,
              order,
-@@ -869,10 +893,13 @@ impl Walk<'_> {
+@@ -869,10 +902,13 @@ impl Walk<'_> {
              inline: inline.as_ref().map_or(0, |b| Rc::as_ptr(b) as usize),
              vars: Rc::as_ptr(&parent.vars) as usize,
              color: hsla_bits(parent.color),
@@ -1606,7 +1629,7 @@ index 8776014..887cae4 100644
              ch: parent.ch.to_bits(),
              backdrop: hsla_bits(parent.backdrop),
              layout: parent.layout,
-@@ -963,10 +990,13 @@ impl Walk<'_> {
+@@ -963,10 +999,13 @@ impl Walk<'_> {
              ws: parent.ws,
              no_pointer: parent.no_pointer,
              font_px: parent.font_px,
@@ -1620,7 +1643,7 @@ index 8776014..887cae4 100644
              vw: self.env.width,
              vh: self.env.height,
              dark: self.env.dark,
-@@ -999,8 +1029,17 @@ impl Walk<'_> {
+@@ -999,8 +1038,17 @@ impl Walk<'_> {
          let (image, order, list, table, text_shadow) = (b.image, b.order, b.list.clone(), b.table, b.text_shadow);
          let bg_layers = b.bg_layers().into();
          let border_sides = b.border_sides();
@@ -1638,7 +1661,7 @@ index 8776014..887cae4 100644
          // Keyframes resolve against this element: its variables (tw-animate-css's
          // `--tw-enter-opacity`...) and its font size and color.
          let animation = animation.and_then(|mut a| {
-@@ -1059,10 +1098,13 @@ impl Walk<'_> {
+@@ -1059,10 +1107,13 @@ impl Walk<'_> {
                  // Set per node after the (shared) cascade: it names the node itself.
                  containers: Rc::default(),
                  color: ctx.color,
@@ -1652,7 +1675,7 @@ index 8776014..887cae4 100644
                  ch: ctx.ch,
                  backdrop,
                  layout: parent.layout,
-@@ -1079,6 +1121,7 @@ impl Walk<'_> {
+@@ -1079,6 +1130,7 @@ impl Walk<'_> {
              table,
              text_shadow,
              border_sides,
@@ -1660,7 +1683,7 @@ index 8776014..887cae4 100644
              bg_image,
              bg_layers,
              order,
-@@ -1090,6 +1133,8 @@ impl Walk<'_> {
+@@ -1090,6 +1142,8 @@ impl Walk<'_> {
  fn generated(c: Cascaded) -> Computed {
      Computed {
          color: c.inherited.color,
@@ -1669,7 +1692,7 @@ index 8776014..887cae4 100644
          case: c.inherited.case,
          ws: c.inherited.ws,
          no_pointer: c.inherited.no_pointer,
-@@ -1123,6 +1168,7 @@ fn generated(c: Cascaded) -> Computed {
+@@ -1123,6 +1177,7 @@ fn generated(c: Cascaded) -> Computed {
          table: c.table,
          text_shadow: c.text_shadow,
          border_sides: c.border_sides,
@@ -1677,7 +1700,7 @@ index 8776014..887cae4 100644
          bg_image: c.bg_image,
          bg_layers: c.bg_layers,
          order: c.order,
-@@ -1194,6 +1240,7 @@ fn resolve<'a>(
+@@ -1194,6 +1249,7 @@ fn resolve<'a>(
                          | "border-collapse"
                          | "table-layout"
                          | "field-sizing"
@@ -1736,7 +1759,7 @@ index 249c4e3..3a7a98f 100644
 @@ -559,6 +567,17 @@ impl Marker {
      }
  }
- 
+
 +/// CSS `zoom`: a positive number or percentage.
 +fn parse_zoom(text: &str) -> Option<f32> {
 +    let text = text.trim();
@@ -1761,7 +1784,7 @@ index 249c4e3..3a7a98f 100644
              bg_place: Placement { fit: ObjectFit::None, at: (0.0, 0.0) },
 @@ -783,8 +803,24 @@ impl<'f> Builder<'f> {
      }
- 
+
      /// `font-size` and `color` must be known before anything resolves `em` or `currentColor`.
 +    fn truncation(&self, suffix: &'static str) -> TextOverflow {
 +        let suffix = SharedString::new_static(suffix);
@@ -1840,7 +1863,7 @@ index 249c4e3..3a7a98f 100644
              }
              P::ZIndex(z) => {
 @@ -1675,7 +1727,7 @@ impl<'f> Builder<'f> {
- 
+
      fn length_value(&self, v: &LengthValue, font_px: f32) -> Option<f32> {
          Some(match v {
 -            LengthValue::Rem(n) => n * REM,
@@ -1873,21 +1896,21 @@ index 249c4e3..3a7a98f 100644
                          "Times New Roman".into()
                      }
 diff --git a/src/css/tests.rs b/src/css/tests.rs
-index bdb8ed3..12ed6c5 100644
+index bdb8ed3..a9226e1 100644
 --- a/src/css/tests.rs
 +++ b/src/css/tests.rs
 @@ -1,6 +1,6 @@
  use std::collections::HashMap;
- 
+
 -use gpui::{AbsoluteLength, CursorStyle, DefiniteLength, Display, Hsla, Length, Rgba, px};
 +use gpui::{AbsoluteLength, CursorStyle, DefiniteLength, Display, Hsla, Length, Rgba, TextOverflow, px};
- 
+
  use super::cascade::{Changes, Computed, StyleCache, compute, restyle};
  use super::props::{AppRegion, Disp, Paint};
 @@ -212,6 +212,27 @@ fn vars_inherit_fallback_and_calc() {
      assert_eq!(c.base.margin.top, pxl(3.0));
  }
- 
+
 +#[test]
 +fn accent_color_inherits_and_resolves_current_color() {
 +    let css = ".outer { accent-color: #f00 } .c { color: #00f; accent-color: currentColor }";
@@ -1915,7 +1938,7 @@ index bdb8ed3..12ed6c5 100644
 @@ -235,6 +256,23 @@ fn registered_non_inherited_property_uses_initial() {
      assert_eq!(s[&3].base.padding.top, pxd(7.0));
  }
- 
+
 +#[test]
 +fn svg_mask_image_replaces_the_solid_icon_background() {
 +    let css = ".x { --icon: url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h10v10z\"/></svg>'); background-color: red; mask-image: var(--icon) }";
@@ -1936,6 +1959,34 @@ index bdb8ed3..12ed6c5 100644
  #[test]
  fn current_color_and_em() {
      let css = ".outer { font-size: 10px; color: #f00 } .c { font-size: 2em; border-top: 1px solid currentColor; padding-left: 2em }";
+@@ -1891,6 +1929,27 @@ fn display_gives_table_roles() {
+     );
+ }
+
++#[test]
++fn modal_dialogs_stay_fixed_when_an_author_class_positions_them() {
++    let mut tree = Tree::default();
++    let attrs = [("open".to_owned(), String::new())].into();
++    tree.apply(Op::El(
++        2,
++        "dialog".into(),
++        Props {
++            class: "tooltip-host".into(),
++            modal: true,
++            attrs,
++            ..Default::default()
++        },
++    ));
++    tree.apply(Op::Append(BODY, 2));
++    let sheet = Stylesheet::parse(".tooltip-host { position: relative }").unwrap();
++    let out = compute(&tree, &sheet, &WIDE, &|_| Some(0.5));
++    assert!(out[&2].fixed);
++    assert_eq!(out[&2].base.position, Some(gpui::Position::Absolute));
++}
++
+ #[test]
+ fn modal_dialogs_match_modal_and_carry_their_backdrop() {
+     let mut tree = Tree::default();
 diff --git a/src/input.rs b/src/input.rs
 index dc6fc4e..f4818cb 100644
 --- a/src/input.rs
@@ -1948,7 +1999,7 @@ index dc6fc4e..f4818cb 100644
 +        Redo,
      ]
  );
- 
+
 @@ -53,15 +55,31 @@ pub fn bindings() -> Vec<KeyBinding> {
          KeyBinding::new("shift-left", SelectLeft, ctx),
          KeyBinding::new("shift-right", SelectRight, ctx),
@@ -1970,7 +2021,7 @@ index dc6fc4e..f4818cb 100644
          KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, ctx),
      ]
  }
- 
+
 +#[derive(Clone)]
 +struct EditSnapshot {
 +    content: SharedString,
@@ -2009,7 +2060,7 @@ index dc6fc4e..f4818cb 100644
          }
          self.props = props;
      }
- 
+
 +    fn snapshot(&self) -> EditSnapshot {
 +        EditSnapshot {
 +            content: self.content.clone(),
@@ -2060,7 +2111,7 @@ index dc6fc4e..f4818cb 100644
 @@ -425,6 +493,7 @@ impl EntityInputHandler for TextInput {
              .or(self.marked_range.clone())
              .unwrap_or(self.selected_range.clone());
- 
+
 +        self.push_undo();
          self.content =
              (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -2068,7 +2119,7 @@ index dc6fc4e..f4818cb 100644
 @@ -451,6 +520,7 @@ impl EntityInputHandler for TextInput {
              .or(self.marked_range.clone())
              .unwrap_or(self.selected_range.clone());
- 
+
 +        self.push_undo();
          self.content =
              (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -2152,7 +2203,7 @@ index 0000000..80679bb
 +    format!("{}:{:02}", s / 60, s % 60)
 +}
 diff --git a/src/render.rs b/src/render.rs
-index 90a88a7..bbcf374 100644
+index 90a88a7..8ee8b23 100644
 --- a/src/render.rs
 +++ b/src/render.rs
 @@ -15,8 +15,9 @@ use futures::channel::mpsc::UnboundedReceiver;
@@ -2176,7 +2227,74 @@ index 90a88a7..bbcf374 100644
                      root.update(cx, |root, cx| {
                          if root.edit.host.is_some() {
                              gpui::EntityInputHandler::replace_text_in_range(root, None, text, window, cx);
-@@ -1314,22 +1315,23 @@ impl Root {
+@@ -1063,8 +1064,11 @@ impl Root {
+     }
+
+     fn build_box(&self, id: u64) -> Option<AnyElement> {
++        self.build_box_styled(id, self.styles.get(&id)?)
++    }
++
++    fn build_box_styled(&self, id: u64, c: &Computed) -> Option<AnyElement> {
+         let node = self.tree.get(id);
+-        let c = self.styles.get(&id)?;
+         if c.disp == Disp::None {
+             return None;
+         }
+@@ -1230,10 +1234,39 @@ impl Root {
+         order
+             .into_iter()
+             .filter_map(|(id, z)| {
+-                let el = self.build_box(id)?;
+                 let node = self.tree.get(id);
+                 // A modal dialog is in the top layer: over everything, against the window.
+                 let modal = node.tag == "dialog" && node.props.modal;
++                let el = if modal {
++                    // Browsers lay a modal dialog out as a shrink-to-fit item centered in the
++                    // viewport. gpui's absolutely positioned layout instead resolves both opposing
++                    // insets before `width/height: fit-content`, which stretches the dialog to the
++                    // window. Center it as a normal flex item in the fixed layer.
++                    let mut c = self.styles.get(&id)?.as_ref().clone();
++                    let strip_position = |s: &mut StyleRefinement| {
++                        s.position = None;
++                        s.inset = Default::default();
++                        s.margin = Default::default();
++                    };
++                    strip_position(&mut c.base);
++                    for state in [
++                        &mut c.hover,
++                        &mut c.active,
++                        &mut c.focus,
++                        &mut c.hover_focus,
++                        &mut c.focus_visible,
++                    ] {
++                        if let Some(s) = state.as_deref_mut() {
++                            strip_position(s);
++                        }
++                    }
++                    if let Some((_, s)) = &mut c.group {
++                        strip_position(s);
++                    }
++                    self.build_box_styled(id, &c)?
++                } else {
++                    self.build_box(id)?
++                };
+                 let mut text = TextStyleRefinement::default();
+                 let ancestors: Vec<u64> =
+                     std::iter::successors(self.tree.get(id).parent, |&a| self.tree.get(a).parent)
+@@ -1257,7 +1290,11 @@ impl Root {
+                     s.size.height = Some(b.size.height.into());
+                 }
+                 if modal {
+-                    layer = layer.child(self.backdrop(id));
++                    layer = layer
++                        .child(self.backdrop(id))
++                        .flex()
++                        .items_center()
++                        .justify_center();
+                 }
+                 let mut layer = layer.child(el);
+                 layer.style().text = Some(text);
+@@ -1314,22 +1351,23 @@ impl Root {
          let Some(value) = value else {
              return el.child(gauge_track(if meter { 0.3 } else { 0.4 })).into_any_element();
          };
@@ -2204,8 +2322,8 @@ index 90a88a7..bbcf374 100644
 +        let bar = div().h_full().w(gpui::relative((value - min) / (max - min))).bg(color);
          el.child(gauge_track(if meter { 0.3 } else { 0.4 }).child(bar)).into_any_element()
      }
- 
-@@ -1370,6 +1372,7 @@ impl Root {
+
+@@ -1370,6 +1408,7 @@ impl Root {
          };
          let mut el = self.boxed(id, c);
          natural_size(el.style(), size);
@@ -2213,7 +2331,7 @@ index 90a88a7..bbcf374 100644
          if let Some(frame) = player.and_then(|p| p.frame.clone()) {
              // CSS's initial `fill` would stretch it; a video keeps its shape unless styled to.
              let fit = match c.image.fit {
-@@ -1429,7 +1432,7 @@ impl Root {
+@@ -1429,7 +1468,7 @@ impl Root {
          let step = num("step").filter(|s| *s > 0.0).unwrap_or(1.0);
          let value = node.props.value.as_deref().and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or((min + max) / 2.0);
          let at = ((value - min) / (max - min)).clamp(0.0, 1.0);
@@ -2222,7 +2340,7 @@ index 90a88a7..bbcf374 100644
          let thumb = px(14.5);
          let track = gauge_track(0.47).child(div().h_full().w(gpui::relative(at)).bg(blue));
          // The thumb's center travels the track less its own width.
-@@ -1513,7 +1516,7 @@ impl Root {
+@@ -1513,7 +1552,7 @@ impl Root {
          let this = self.this.clone();
          let mut el = self.boxed(id, c);
          // The UA sheet's chevron, unless `appearance: none` took it away.
@@ -2231,7 +2349,7 @@ index 90a88a7..bbcf374 100644
              el = el.child(layer);
          }
          let mut el = el.child(StyledText::new(chosen));
-@@ -2257,6 +2260,19 @@ impl Root {
+@@ -2257,6 +2296,19 @@ impl Root {
          let props = &self.tree.get(id).props;
          let mut el = div().id(("n", id));
          *el.style() = visible_shadows(self.shown(id, c));
@@ -2251,7 +2369,7 @@ index 90a88a7..bbcf374 100644
          // A `display: contents` parent has no box to pass its text style down through.
          // shortcut: text directly inside one doesn't get it; only its elements do.
          let contents = std::iter::successors(self.tree.get(id).parent, |&p| self.tree.get(p).parent)
-@@ -2819,7 +2835,11 @@ impl Root {
+@@ -2819,7 +2871,11 @@ impl Root {
              );
              el = el.child(layer.absolute().top_0().left_0().size_full());
          }
@@ -2264,10 +2382,10 @@ index 90a88a7..bbcf374 100644
              el = el.child(layer);
          }
          let runs = self.list_runs(&mut el, id, disp, &kids);
-@@ -4309,6 +4329,22 @@ fn counter_value(tree: &Tree, styles: &IdMap<std::rc::Rc<Computed>>, owner: u64,
+@@ -4309,6 +4365,22 @@ fn counter_value(tree: &Tree, styles: &IdMap<std::rc::Rc<Computed>>, owner: u64,
      }
  }
- 
+
 +/// A simple icon mask as a tinted image. This covers the common desktop/browser pattern of
 +/// painting an empty box with `background-color` and cutting an SVG glyph out of it with
 +/// `mask-image`; it is not general alpha compositing of the element's contents.
@@ -2287,10 +2405,10 @@ index 90a88a7..bbcf374 100644
  /// A background image as a layer under the content, over the background color.
  fn bg_image(c: &Computed) -> Option<gpui::Img> {
      let (url, at) = c.bg_image.as_ref()?;
-@@ -4339,6 +4375,45 @@ fn gauge_track(height: f32) -> Div {
+@@ -4339,6 +4411,45 @@ fn gauge_track(height: f32) -> Div {
          .border_color(gpui::rgb(0xb2b2b2))
  }
- 
+
 +/// A mask image, tinting inline SVG shapes with the element's background color. SVG fill is
 +/// inherited by paths that do not set their own, which matches the icon fonts/octicons masks this
 +/// is intended for.
@@ -2387,7 +2505,7 @@ index d00fbdc..f59ccbf 100644
 --- a/vendor/gpui/src/platform/blade/blade_renderer.rs
 +++ b/vendor/gpui/src/platform/blade/blade_renderer.rs
 @@ -3,8 +3,9 @@
- 
+
  use super::{BladeAtlas, BladeContext};
  use crate::{
 -    Background, Bounds, DevicePixels, GpuSpecs, MonochromeSprite, Path, Point, PolychromeSprite,
@@ -2401,7 +2519,7 @@ index d00fbdc..f59ccbf 100644
 @@ -98,6 +99,15 @@ struct ShaderPolySpritesData {
      b_poly_sprites: gpu::BufferPiece,
  }
- 
+
 +fn check_shader_struct_size<T>(shader: &gpu::Shader, name: &str) {
 +    let host = std::mem::size_of::<T>();
 +    let shader_size = shader.get_struct_size(name) as usize;
@@ -2417,7 +2535,7 @@ index d00fbdc..f59ccbf 100644
 @@ -113,13 +123,84 @@ struct PathSprite {
      bounds: Bounds<ScaledPixels>,
  }
- 
+
 +// gpuijs patch: WGSL aligns geometric vector types to 8 bytes, while these scene structs
 +// are scalar-aligned in Rust. Upload explicit GPU layouts instead of relying on the scene
 +// structs' sizes and padding.
@@ -2498,7 +2616,7 @@ index d00fbdc..f59ccbf 100644
 +        }
 +    }
  }
- 
+
  struct BladePipelines {
 @@ -144,15 +225,19 @@ impl BladePipelines {
          let shader = gpu.create_shader(gpu::ShaderDesc {
@@ -2526,11 +2644,11 @@ index d00fbdc..f59ccbf 100644
 +        check_shader_struct_size::<Underline>(&shader, "Underline");
 +        check_shader_struct_size::<MonochromeSprite>(&shader, "MonochromeSprite");
 +        check_shader_struct_size::<BladePolychromeSprite>(&shader, "PolychromeSprite");
- 
+
          // See https://apoorvaj.io/alpha-compositing-opengl-blending-and-premultiplied-alpha/
          let blend_mode = match surface_info.alpha {
 @@ -602,10 +687,11 @@ impl BladeRenderer {
- 
+
              let mut vertices = Vec::new();
              for path in paths {
 -                vertices.extend(path.vertices.iter().map(|v| PathRasterizationVertex {
@@ -2589,7 +2707,7 @@ index c98511b..7bb5c3c 100644
 @@ -84,6 +84,11 @@ struct Corners {
      bottom_left: f32,
  }
- 
+
 +struct ContentMask {
 +    bounds: Bounds,
 +    corner_radii: Corners,
@@ -2608,7 +2726,7 @@ index c98511b..7bb5c3c 100644
 +    stop_count: u32,
 +    repeat: f32,
  }
- 
+
  struct AtlasTextureId {
 @@ -479,7 +485,7 @@ struct Quad {
      order: u32,
@@ -2635,7 +2753,7 @@ index c98511b..7bb5c3c 100644
 +    out.clip_distances = distance_from_clip_rect(unit_vertex, quad.bounds, quad.content_mask.bounds);
      return out;
  }
- 
+
 @@ -912,7 +918,7 @@ struct Shadow {
      blur_radius: f32,
      bounds: Bounds,
@@ -2653,7 +2771,7 @@ index c98511b..7bb5c3c 100644
 +    out.clip_distances = distance_from_clip_rect(unit_vertex, shadow.bounds, shadow.content_mask.bounds);
      return out;
  }
- 
+
 @@ -1038,7 +1044,7 @@ fn fs_path_rasterization(input: PathRasterizationVarying) -> @location(0) vec4<f
          background.tag,
          background.color_space,
@@ -2680,7 +2798,7 @@ index c98511b..7bb5c3c 100644
 +    out.clip_distances = distance_from_clip_rect(unit_vertex, underline.bounds, underline.content_mask.bounds);
      return out;
  }
- 
+
 @@ -1152,7 +1158,7 @@ struct MonochromeSprite {
      order: u32,
      pad: u32,
@@ -2691,14 +2809,14 @@ index c98511b..7bb5c3c 100644
      tile: AtlasTile,
      transformation: TransformationMatrix,
 @@ -1176,7 +1182,7 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
- 
+
      out.tile_position = to_tile_position(unit_vertex, sprite.tile);
      out.color = hsla_to_rgba(sprite.color);
 -    out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
 +    out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask.bounds, sprite.transformation);
      return out;
  }
- 
+
 @@ -1202,7 +1208,7 @@ struct PolychromeSprite {
      grayscale: u32,
      opacity: f32,
@@ -2716,15 +2834,15 @@ index c98511b..7bb5c3c 100644
 +    out.clip_distances = distance_from_clip_rect(unit_vertex, sprite.bounds, sprite.content_mask.bounds);
      return out;
  }
- 
+
 diff --git a/vendor/gpui/src/platform/linux/x11/window.rs b/vendor/gpui/src/platform/linux/x11/window.rs
 index fe197a6..b248b78 100644
 --- a/vendor/gpui/src/platform/linux/x11/window.rs
 +++ b/vendor/gpui/src/platform/linux/x11/window.rs
 @@ -402,13 +402,9 @@ impl X11WindowState {
- 
+
          let visual_set = find_visuals(xcb, x_screen_index);
- 
+
 -        let visual = match visual_set.transparent {
 -            Some(visual) => visual,
 -            None => {
@@ -2736,7 +2854,7 @@ index fe197a6..b248b78 100644
 +        // Vulkan compositing depend on alpha support the X11 compositor may not provide.
 +        let visual = visual_set.opaque.unwrap_or(visual_set.inherit);
          log::info!("Using {:?}", visual);
- 
+
          let colormap = if visual.colormap != 0 {
 diff --git a/vendor/gpui/src/style.rs b/vendor/gpui/src/style.rs
 index e8eca3b..09ff60f 100644
@@ -2753,7 +2871,7 @@ index e8eca3b..09ff60f 100644
 +    /// Truncate the start of text that doesn't fit, representing the omission with this string.
 +    TruncateStart(SharedString),
  }
- 
+
  /// How to align text within the element
 diff --git a/vendor/gpui/src/text_system/line_wrapper.rs b/vendor/gpui/src/text_system/line_wrapper.rs
 index 7c7f246..f4f1971 100644
@@ -2762,7 +2880,7 @@ index 7c7f246..f4f1971 100644
 @@ -169,6 +169,64 @@ impl LineWrapper {
          line
      }
- 
+
 +    /// Truncate the start of a line of text to the given width with this wrapper's font and size.
 +    pub fn truncate_line_start(
 +        &mut self,
