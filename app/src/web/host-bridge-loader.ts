@@ -13,6 +13,7 @@
  */
 import { backend } from '../backend/client'
 import { BundleRoot } from './bundle'
+import { parseAppURL } from '../lib/parse-app-url'
 
 if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
   const client = backend()
@@ -277,6 +278,39 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
     }
   }
 
+  const zoomFactors = [0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]
+  const storedZoom = parseFloat(localStorage.getItem('zoom-factor') ?? '')
+  let windowZoomFactor =
+    Number.isFinite(storedZoom) && storedZoom > 0 ? storedZoom : 1
+
+  const setGpuijsWindowZoomFactor = (factor: number) => {
+    windowZoomFactor = Math.min(2, Math.max(0.67, factor))
+    document.documentElement.style.setProperty('zoom', String(windowZoomFactor))
+    emitLocal('zoom-factor-changed', windowZoomFactor)
+  }
+
+  const stepGpuijsWindowZoom = (direction: 'in' | 'out' | 'reset') => {
+    if (direction === 'reset') {
+      setGpuijsWindowZoomFactor(1)
+      return
+    }
+    const closest = zoomFactors.reduce((best, factor) =>
+      Math.abs(factor - windowZoomFactor) < Math.abs(best - windowZoomFactor)
+        ? factor
+        : best
+    )
+    const index = zoomFactors.indexOf(closest)
+    const next =
+      direction === 'in'
+        ? zoomFactors[Math.min(index + 1, zoomFactors.length - 1)]
+        : zoomFactors[Math.max(index - 1, 0)]
+    setGpuijsWindowZoomFactor(next)
+  }
+
+  if (Reflect.get(window, '__GPUIJS_NATIVE__') && windowZoomFactor !== 1) {
+    document.documentElement.style.setProperty('zoom', String(windowZoomFactor))
+  }
+
   const acceleratorMatches = (
     accelerator: string,
     event: KeyboardEvent
@@ -462,6 +496,15 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
       ).process
       process?.exit?.(0)
     }
+    if (
+      Reflect.get(window, '__GPUIJS_NATIVE__') &&
+      (id === 'zoom-in' || id === 'zoom-out' || id === 'zoom-reset')
+    ) {
+      stepGpuijsWindowZoom(
+        id === 'zoom-in' ? 'in' : id === 'zoom-out' ? 'out' : 'reset'
+      )
+      return
+    }
     const event =
       menuEvents[id] ?? (sameNameMenuEvents.has(id) ? id : undefined)
     if (event !== undefined) emitLocal('menu-event', event)
@@ -494,6 +537,20 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
     )
   }
 
+  const emitGpuijsUrl = (url: unknown) => {
+    if (typeof url === 'string') {
+      emitLocal('url-action', parseAppURL(url))
+    }
+  }
+  const pendingGpuijsUrls = Reflect.get(window, '__GPUIJS_PENDING_URLS__')
+  if (Array.isArray(pendingGpuijsUrls)) {
+    setTimeout(() => pendingGpuijsUrls.forEach(emitGpuijsUrl), 1000)
+  }
+  const gpuijsUrlEvents = Reflect.get(window, '__GPUIJS_URL_EVENTS__') as
+    | { on?: (event: string, listener: (url: string) => void) => void }
+    | undefined
+  gpuijsUrlEvents?.on?.('url', emitGpuijsUrl)
+
   const shim = {
     __transport: client.transportKind,
     invoke: async (channel: string, ...args: unknown[]) => {
@@ -514,7 +571,9 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
             return 'normal'
           }
           case 'get-current-window-zoom-factor':
-            return nativeWindow() ? 1 : undefined
+            return Reflect.get(window, '__GPUIJS_NATIVE__')
+              ? windowZoomFactor
+              : undefined
           case 'get-app-path':
             return BundleRoot
           case 'is-window-focused':
@@ -581,6 +640,14 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
               return false
             }
           }
+          case 'check-for-updates':
+            if (Reflect.get(window, '__GPUIJS_NATIVE__')) {
+              queueMicrotask(() =>
+                emitLocal('auto-updater-update-not-available')
+              )
+              return undefined
+            }
+            break
         }
       }
       // Only typed methods are implemented by the WebSocket bridge.
@@ -615,8 +682,20 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
           return
         }
         if (channel === 'set-window-zoom-factor') {
-          // gpuijs has no page zoom primitive yet; keep the accepted no-op
-          // aligned with the loopback browser transport.
+          const [factor] = args
+          if (
+            Reflect.get(window, '__GPUIJS_NATIVE__') &&
+            typeof factor === 'number' &&
+            Number.isFinite(factor)
+          ) {
+            setGpuijsWindowZoomFactor(factor)
+          }
+          return
+        }
+        if (
+          channel === 'quit-and-install-updates' &&
+          Reflect.get(window, '__GPUIJS_NATIVE__')
+        ) {
           return
         }
         if (channel === 'select-all-window-contents') {
@@ -651,9 +730,11 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
         if (channel === 'execute-menu-item-by-id') {
           const [id] = args
           if (typeof id === 'string') {
-            const event =
-              menuEvents[id] ?? (sameNameMenuEvents.has(id) ? id : undefined)
-            if (event !== undefined) executeShellMenuItem(id)
+            const item = findMenuItem(
+              shellMenu.items,
+              candidate => candidate.id === id
+            )
+            if (item?.enabled !== false) executeShellMenuItem(id)
           }
           return
         }

@@ -29,10 +29,16 @@ interface IShim {
 
 afterEach(() => {
   Reflect.deleteProperty(window, '__desktop')
+  Reflect.deleteProperty(window, '__GPUIJS_NATIVE__')
+  Reflect.deleteProperty(window, '__GPUIJS_PENDING_URLS__')
+  Reflect.deleteProperty(window, '__GPUIJS_URL_EVENTS__')
+  document.documentElement.style.removeProperty('zoom')
+  localStorage.removeItem('zoom-factor')
   listeners.clear()
   request.mockClear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
   vi.resetModules()
 })
 
@@ -285,6 +291,95 @@ describe('loopback bridge event shim', () => {
     expect(onMenuEvent).toHaveBeenLastCalledWith(
       { sender: null },
       'create-branch'
+    )
+  })
+
+  it('applies and reports native page zoom without a menu round trip', async () => {
+    localStorage.setItem('zoom-factor', '1.25')
+    Reflect.set(window, '__GPUIJS_NATIVE__', true)
+    const setProperty = vi.spyOn(document.documentElement.style, 'setProperty')
+    const lastZoom = () =>
+      setProperty.mock.calls.filter(([name]) => name === 'zoom').at(-1)?.[1]
+    await import('../../src/web/host-bridge-loader')
+    const shim = Reflect.get(window, '__desktop') as IShim
+    const onZoom = vi.fn()
+    const onMenuEvent = vi.fn()
+    shim.on('zoom-factor-changed', onZoom)
+    shim.on('menu-event', onMenuEvent)
+
+    expect(lastZoom()).toBe('1.25')
+    await expect(shim.invoke('get-current-window-zoom-factor')).resolves.toBe(
+      1.25
+    )
+
+    shim.send('set-window-zoom-factor', 1.5)
+    expect(lastZoom()).toBe('1.5')
+    expect(onZoom).toHaveBeenLastCalledWith({ sender: null }, 1.5)
+
+    shim.send('execute-menu-item-by-id', 'zoom-in')
+    expect(lastZoom()).toBe('1.75')
+    shim.send('execute-menu-item-by-id', 'zoom-out')
+    expect(lastZoom()).toBe('1.5')
+    shim.send('execute-menu-item-by-id', 'zoom-reset')
+    expect(lastZoom()).toBe('1')
+    expect(onMenuEvent).not.toHaveBeenCalled()
+
+    shim.send('set-window-zoom-factor', 5)
+    expect(lastZoom()).toBe('2')
+  })
+
+  it('reports updates unavailable and ignores install requests in the native Linux prototype', async () => {
+    Reflect.set(window, '__GPUIJS_NATIVE__', true)
+    await import('../../src/web/host-bridge-loader')
+    const shim = Reflect.get(window, '__desktop') as IShim
+    const onUpdateNotAvailable = vi.fn()
+    shim.on('auto-updater-update-not-available', onUpdateNotAvailable)
+
+    await expect(
+      shim.invoke('check-for-updates', 'https://example.com/update')
+    ).resolves.toBeUndefined()
+    await new Promise<void>(resolve => queueMicrotask(resolve))
+    expect(onUpdateNotAvailable).toHaveBeenCalledWith({ sender: null })
+    shim.send('quit-and-install-updates')
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('parses and emits native deep links after startup', async () => {
+    Reflect.set(window, '__GPUIJS_NATIVE__', true)
+    Reflect.set(window, '__GPUIJS_PENDING_URLS__', [
+      'x-github-desktop-dev-auth://oauth?code=test-code&state=test-state',
+    ])
+    vi.useFakeTimers()
+    await import('../../src/web/host-bridge-loader')
+    const shim = Reflect.get(window, '__desktop') as IShim
+    const onUrlAction = vi.fn()
+    shim.on('url-action', onUrlAction)
+
+    vi.advanceTimersByTime(1000)
+    expect(onUrlAction).toHaveBeenCalledWith(
+      { sender: null },
+      { name: 'oauth', code: 'test-code', state: 'test-state' }
+    )
+  })
+
+  it('parses and emits forwarded native deep links', async () => {
+    Reflect.set(window, '__GPUIJS_NATIVE__', true)
+    const listeners: Array<(url: string) => void> = []
+    Reflect.set(window, '__GPUIJS_URL_EVENTS__', {
+      on: (_event: string, listener: (url: string) => void) =>
+        listeners.push(listener),
+    })
+    await import('../../src/web/host-bridge-loader')
+    const shim = Reflect.get(window, '__desktop') as IShim
+    const onUrlAction = vi.fn()
+    shim.on('url-action', onUrlAction)
+
+    listeners[0](
+      'x-github-desktop-dev-auth://openrepo/https%3A%2F%2Fgithub.com%2Fdesktop%2Fdesktop'
+    )
+    expect(onUrlAction).toHaveBeenCalledWith(
+      { sender: null },
+      expect.objectContaining({ name: 'open-repository-from-url' })
     )
   })
 

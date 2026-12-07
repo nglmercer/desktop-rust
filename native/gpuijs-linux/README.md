@@ -58,17 +58,19 @@ This demonstrates that Linux-only migration is much further along than a visual 
 - native input undo/redo stacks with Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y;
 - form-control `.form` ownership and React handling for library-synthesized non-bubbling submit events, fixing destructive dialog buttons;
 - inherited `accent-color` for checkbox/radio/range/progress controls;
-- enough `direction` support for the app's RTL line-number ellipsis pattern: single-line ellipsis truncation can start at the left. Full bidirectional text layout remains outside gpui's current text engine.
+- enough `direction` support for the app's RTL line-number ellipsis pattern: single-line ellipsis truncation can start at the left. Full bidirectional text layout remains outside gpui's current text engine;
+- CSS/page `zoom` for absolute lengths and inherited text measurement, plus simple tinted SVG icon masks for the app's `mask-image: url(data:image/svg+xml...)` pattern;
+- clean launcher exits when a second instance finishes after forwarding launch URLs to a running instance.
 
-The gpuijs JavaScript suite passes locally after these changes: 93 passed, 2 skipped, 0 failed.
+The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 skipped, 0 failed.
 
 ## Remaining blockers and risks
 
 - **IndexedDB is implemented through SQLite-backed persistent storage.** The implementation uses fake-indexeddb's specification behavior with committed transactions written through to SQLite. The whole database is hydrated into memory when opened, so very large stores still have startup/memory cost.
 - **xterm output rendering is validated in a real hook flow.** A slow failing `pre-commit` hook streams multiline/ANSI output through the native backend and the xterm DOM renderer displays it. Interactive hook decisions are now validated end-to-end, including Ignore and Continue creating the commit. Interactive terminal input and WebGL rendering remain unvalidated.
 - **Editor validation is partial.** Native input typing, selection, clipboard and undo/redo are validated in commit fields; complex diff scrolling/rendering, side-by-side mode and partial line inclusion toggles are validated. Full CodeMirror editor behavior remains unvalidated.
-- **Native shell APIs remain incomplete**: window state/control and F11 fullscreen now work, and repository changes are detected through backend polling snapshots rather than inotify-level file watching; page zoom, native confirmation/error dialogs, auto-updater and deep links are not wired. The application menu is an in-app compatibility layer rather than a native menu; file open/save pickers, folder reveal, external URLs and trash use host-native KDialog/Zenity/xdg-open/gio bridges.
-- **CSS gaps remain small but real**: accent-color and the app's RTL ellipsis pattern are covered, but `direction` is not full bidirectional layout support and CSS `mask-*` properties remain unimplemented (currently affecting decorative input-clear/fade visuals).
+- **Native shell APIs remain incomplete**: window state/control, F11 fullscreen, page zoom and deep-link forwarding are wired in the harness; repository changes are detected through backend polling snapshots rather than inotify-level file watching. The updater is intentionally a Linux-evaluation no-op that reports `update-not-available`, not a production installer. Native confirmation/error dialogs remain incomplete. The application menu is an in-app compatibility layer rather than a native menu; file open/save pickers, folder reveal, external URLs and trash use host-native KDialog/Zenity/xdg-open/gio bridges.
+- **CSS gaps remain small but real**: accent-color, page zoom, the app's RTL ellipsis pattern and simple tinted SVG icon masks are covered, but `direction` is not full bidirectional layout support and mask support is not general alpha compositing or gradient masking.
 - React 16 through real ReactDOM remains an unsupported gpuijs configuration even though it now gets surprisingly far.
 - Advanced GPUI shader features (multi-stop gradients, group compositing, backdrop blur, filters) are incomplete on Linux.
 

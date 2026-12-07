@@ -72,6 +72,21 @@ index c5c2837..c96e1cc 100644
      "react-reconciler": "0.34.0",
      "tailwindcss": "^4"
    },
+diff --git a/js/src/dom.test.js b/js/src/dom.test.js
+index d392119..f3e1869 100644
+--- a/js/src/dom.test.js
++++ b/js/src/dom.test.js
+@@ -26,6 +26,10 @@ const fromHost = async (msg) => {
+ };
+ 
+ const checks = {
++  "documentElement styles the real root node": () => {
++    document.documentElement.style.setProperty("zoom", "1.5");
++    return document.documentElement.style === document.body.parentNode.style && document.body.parentNode.style.getPropertyValue("zoom") === "1.5";
++  },
+   "document.querySelector finds body content": () => {
+     const d = document.createElement("div");
+     d.id = "app";
 diff --git a/js/src/editing.js b/js/src/editing.js
 index 0395845..1d049b1 100644
 --- a/js/src/editing.js
@@ -181,7 +196,7 @@ index d8d9a84..e2f210d 100644
  
  test("Range: text across nodes, deleting, comparing, and the selection kept live", async () => {
 diff --git a/js/src/env.js b/js/src/env.js
-index 430fb02..74a1386 100644
+index 430fb02..a79656a 100644
 --- a/js/src/env.js
 +++ b/js/src/env.js
 @@ -2,7 +2,11 @@
@@ -281,7 +296,7 @@ index 430fb02..74a1386 100644
  // "loading" while the app's modules run, then DOMContentLoaded and load, as a page's scripts see it.
  let readyState = "loading";
  let title = "";
-@@ -444,6 +487,10 @@ g.document = target({
+@@ -444,19 +487,34 @@ g.document = target({
    set location(url) {
      g.location.href = url;
    },
@@ -292,7 +307,38 @@ index 430fb02..74a1386 100644
    get scrollingElement() {
      return g.document.documentElement;
    },
-@@ -493,6 +540,7 @@ g.document = target({
+   createRange,
+   get documentElement() {
+     // The real root node, with `classList` and attribute writes routed as above.
+-    documentElement ??= Object.assign(Object.create(html()), {
+-      classList,
+-      setAttribute: (k, v) => (rootAttrs.set(k, String(v)), setRootAttribute(k, String(v))),
+-      removeAttribute: (k) => (rootAttrs.delete(k), setRootAttribute(k, null)),
+-      getAttribute: (k) => rootAttrs.get(k) ?? null,
+-      hasAttribute: (k) => rootAttrs.has(k),
+-    });
++    if (!documentElement) {
++      documentElement = Object.assign(Object.create(html()), {
++        classList,
++        setAttribute: (k, v) => (rootAttrs.set(k, String(v)), setRootAttribute(k, String(v))),
++        removeAttribute: (k) => (rootAttrs.delete(k), setRootAttribute(k, null)),
++        getAttribute: (k) => rootAttrs.get(k) ?? null,
++        hasAttribute: (k) => rootAttrs.has(k),
++      });
++      // Accessors on the host node would otherwise run with this wrapper as
++      // their receiver, creating detached imperative style state instead of
++      // styling the real root. Page zoom uses this path.
++      Object.defineProperty(documentElement, "style", {
++        get: () => html().style,
++        set: (value) => {
++          html().style = value;
++        },
++      });
++    }
+     return documentElement;
+   },
+   // Portals mount here.
+@@ -493,6 +551,7 @@ g.document = target({
    get hidden() {
      return visibilityState() === "hidden";
    },
@@ -300,7 +346,7 @@ index 430fb02..74a1386 100644
    // The document is its own root, as in a browser: MUI X charts listen for pointer events there.
    getRootNode: () => g.document,
    querySelector: (selector) => queryAll(selector)[0] ?? null,
-@@ -524,6 +572,25 @@ g.document = target({
+@@ -524,6 +583,25 @@ g.document = target({
  });
  
  phased(g.document);
@@ -326,7 +372,7 @@ index 430fb02..74a1386 100644
  // An event dispatched on `document` is captured by `window` first and, if it bubbles, reaches it after.
  {
    const doc = g.document;
-@@ -549,7 +616,50 @@ setTimeout(() => {
+@@ -549,7 +627,50 @@ setTimeout(() => {
    g.dispatchEvent(new Event("load"));
  });
  
@@ -1267,7 +1313,7 @@ index 195d82a..8fe9f49 100644
    const gl = createWebGLContext(el, "webgl", { antialias: true });
    expect(gl.getContextAttributes().antialias).toBe(true);
 diff --git a/src/css/cascade.rs b/src/css/cascade.rs
-index 8776014..8444d2d 100644
+index 8776014..887cae4 100644
 --- a/src/css/cascade.rs
 +++ b/src/css/cascade.rs
 @@ -27,6 +27,10 @@ pub struct Computed {
@@ -1281,7 +1327,24 @@ index 8776014..8444d2d 100644
      /// `text-transform` for the text directly inside it.
      pub case: TextCase,
      /// `white-space` for the text directly inside it.
-@@ -160,6 +164,8 @@ struct Inherited {
+@@ -84,6 +88,8 @@ pub struct Computed {
+     pub text_shadow: Option<Option<(Hsla, f32, f32)>>,
+     /// Border sides of different colors, which `render` paints (see `Builder::border_sides`).
+     pub border_sides: Option<[Hsla; 4]>,
++    /// A simple SVG mask image and the color it is painted in.
++    pub mask_image: Option<(String, Hsla)>,
+     /// A `background-image: url()` and where it sits.
+     pub bg_image: Option<(String, Placement)>,
+     /// Gradient layers the element's own background can't draw, top first (`crate::background`).
+@@ -149,6 +155,7 @@ struct Cascaded {
+     table: TableStyle,
+     text_shadow: Option<Option<(Hsla, f32, f32)>>,
+     border_sides: Option<[Hsla; 4]>,
++    mask_image: Option<(String, Hsla)>,
+     bg_image: Option<(String, Placement)>,
+     bg_layers: Rc<[BgLayer]>,
+     order: i32,
+@@ -160,10 +167,14 @@ struct Inherited {
      /// Ancestor query containers, innermost last, with their names.
      containers: Rc<Vec<(u64, Vec<String>)>>,
      color: Hsla,
@@ -1290,7 +1353,13 @@ index 8776014..8444d2d 100644
      case: TextCase,
      ws: Ws,
      no_pointer: bool,
-@@ -217,6 +223,8 @@ impl Inherited {
+     font_px: f32,
++    /// Cumulative CSS/page zoom magnification.
++    zoom: f32,
+     /// `1ch` as a fraction of the font size, for the font in use.
+     ch: f32,
+     /// The opaque color showing through behind this element.
+@@ -217,10 +228,13 @@ impl Inherited {
          Rc::ptr_eq(&self.vars, &other.vars)
              && self.containers == other.containers
              && self.color == other.color
@@ -1299,7 +1368,12 @@ index 8776014..8444d2d 100644
              && self.case == other.case
              && self.ws == other.ws
              && self.no_pointer == other.no_pointer
-@@ -238,6 +246,8 @@ struct MemoKey {
+             && self.font_px == other.font_px
++            && self.zoom == other.zoom
+             && self.ch == other.ch
+             && self.backdrop == other.backdrop
+             && self.layout == other.layout
+@@ -238,10 +252,13 @@ struct MemoKey {
      inline: usize,
      vars: usize,
      color: [u32; 4],
@@ -1308,7 +1382,12 @@ index 8776014..8444d2d 100644
      case: TextCase,
      ws: Ws,
      no_pointer: bool,
-@@ -364,6 +374,8 @@ pub fn restyle_in_place(
+     font_px: u32,
++    zoom: u32,
+     ch: u32,
+     backdrop: [u32; 4],
+     layout: ParentLayout,
+@@ -364,10 +381,13 @@ pub fn restyle_in_place(
          vars: cache.root_vars.clone(),
          containers: Rc::default(),
          color: black(),
@@ -1317,7 +1396,20 @@ index 8776014..8444d2d 100644
          case: TextCase::None,
          ws: Ws::Collapse,
          no_pointer: false,
-@@ -762,6 +774,8 @@ impl Walk<'_> {
+         font_px: REM,
++        zoom: 1.0,
+         ch: fonts(".SystemUIFont").unwrap_or(0.5),
+         backdrop: white(),
+         layout: ParentLayout::Flow,
+@@ -698,6 +718,7 @@ impl Walk<'_> {
+             table,
+             text_shadow,
+             border_sides,
++            mask_image,
+             bg_image,
+             bg_layers,
+             order,
+@@ -762,6 +783,8 @@ impl Walk<'_> {
          };
          let computed = Computed {
              color: inherited.color,
@@ -1326,7 +1418,15 @@ index 8776014..8444d2d 100644
              case: inherited.case,
              ws: inherited.ws,
              no_pointer: inherited.no_pointer,
-@@ -869,6 +883,8 @@ impl Walk<'_> {
+@@ -795,6 +818,7 @@ impl Walk<'_> {
+             table,
+             text_shadow,
+             border_sides,
++            mask_image,
+             bg_image,
+             bg_layers,
+             order,
+@@ -869,10 +893,13 @@ impl Walk<'_> {
              inline: inline.as_ref().map_or(0, |b| Rc::as_ptr(b) as usize),
              vars: Rc::as_ptr(&parent.vars) as usize,
              color: hsla_bits(parent.color),
@@ -1335,7 +1435,17 @@ index 8776014..8444d2d 100644
              case: parent.case,
              ws: parent.ws,
              no_pointer: parent.no_pointer,
-@@ -967,6 +983,8 @@ impl Walk<'_> {
+             font_px: parent.font_px.to_bits(),
++            zoom: parent.zoom.to_bits(),
+             ch: parent.ch.to_bits(),
+             backdrop: hsla_bits(parent.backdrop),
+             layout: parent.layout,
+@@ -963,10 +990,13 @@ impl Walk<'_> {
+             ws: parent.ws,
+             no_pointer: parent.no_pointer,
+             font_px: parent.font_px,
++            zoom: parent.zoom,
+             ch: parent.ch,
              parent_font_px: parent.font_px,
              color: parent.color,
              parent_color: parent.color,
@@ -1344,7 +1454,25 @@ index 8776014..8444d2d 100644
              vw: self.env.width,
              vh: self.env.height,
              dark: self.env.dark,
-@@ -1059,6 +1077,8 @@ impl Walk<'_> {
+@@ -999,8 +1029,17 @@ impl Walk<'_> {
+         let (image, order, list, table, text_shadow) = (b.image, b.order, b.list.clone(), b.table, b.text_shadow);
+         let bg_layers = b.bg_layers().into();
+         let border_sides = b.border_sides();
++        let mask_image = b
++            .mask_url
++            .take()
++            .map(|url| (url, b.bg.unwrap_or(b.ctx.color)));
+         let bg_image = b.bg_url.take().map(|url| (url, b.bg_place));
+         let (mut style, disp) = b.finish();
++        if mask_image.is_some() {
++            // These masks exist to color an empty icon box; painting its background color
++            // as a solid rectangle would hide the icon shape the mask provides.
++            style.background = None;
++        }
+         // Keyframes resolve against this element: its variables (tw-animate-css's
+         // `--tw-enter-opacity`...) and its font size and color.
+         let animation = animation.and_then(|mut a| {
+@@ -1059,10 +1098,13 @@ impl Walk<'_> {
                  // Set per node after the (shared) cascade: it names the node itself.
                  containers: Rc::default(),
                  color: ctx.color,
@@ -1353,7 +1481,20 @@ index 8776014..8444d2d 100644
                  case: ctx.case,
                  ws: ctx.ws,
                  no_pointer: ctx.no_pointer,
-@@ -1090,6 +1110,8 @@ impl Walk<'_> {
+                 font_px: ctx.font_px,
++                zoom: ctx.zoom,
+                 ch: ctx.ch,
+                 backdrop,
+                 layout: parent.layout,
+@@ -1079,6 +1121,7 @@ impl Walk<'_> {
+             table,
+             text_shadow,
+             border_sides,
++            mask_image,
+             bg_image,
+             bg_layers,
+             order,
+@@ -1090,6 +1133,8 @@ impl Walk<'_> {
  fn generated(c: Cascaded) -> Computed {
      Computed {
          color: c.inherited.color,
@@ -1362,8 +1503,24 @@ index 8776014..8444d2d 100644
          case: c.inherited.case,
          ws: c.inherited.ws,
          no_pointer: c.inherited.no_pointer,
+@@ -1123,6 +1168,7 @@ fn generated(c: Cascaded) -> Computed {
+         table: c.table,
+         text_shadow: c.text_shadow,
+         border_sides: c.border_sides,
++        mask_image: c.mask_image,
+         bg_image: c.bg_image,
+         bg_layers: c.bg_layers,
+         order: c.order,
+@@ -1194,6 +1240,7 @@ fn resolve<'a>(
+                         | "border-collapse"
+                         | "table-layout"
+                         | "field-sizing"
++                        | "zoom"
+                 ) =>
+             {
+                 resolved.push(d.clone())
 diff --git a/src/css/props.rs b/src/css/props.rs
-index 249c4e3..f4958f4 100644
+index 249c4e3..3a7a98f 100644
 --- a/src/css/props.rs
 +++ b/src/css/props.rs
 @@ -42,14 +42,14 @@ use lightningcss::properties::position::ZIndex;
@@ -1383,7 +1540,14 @@ index 249c4e3..f4958f4 100644
  use lightningcss::stylesheet::PrinterOptions;
  use lightningcss::traits::{Parse, ToCss};
  use lightningcss::values::calc::{Calc, MathFunction};
-@@ -112,6 +112,10 @@ pub struct Ctx {
+@@ -107,11 +107,17 @@ pub struct Ctx {
+     /// Inherited `pointer-events: none`: the pointer passes through to what is behind.
+     pub no_pointer: bool,
+     pub font_px: f32,
++    /// Cumulative CSS/page zoom magnification applied to absolute lengths.
++    pub zoom: f32,
+     /// `1ch` as a fraction of the font size: the width of the font's "0".
+     pub ch: f32,
      pub parent_font_px: f32,
      pub color: Hsla,
      pub parent_color: Hsla,
@@ -1394,7 +1558,42 @@ index 249c4e3..f4958f4 100644
      pub vw: f32,
      pub vh: f32,
      pub dark: bool,
-@@ -783,6 +787,14 @@ impl<'f> Builder<'f> {
+@@ -235,6 +241,8 @@ pub struct Builder<'f> {
+     pub text_shadow: Option<Option<(Hsla, f32, f32)>>,
+     /// Sides drawn in different colors (see `border_sides`): the box's own border is then clear.
+     split_border: bool,
++    /// `mask-image: url()` for simple icon masks, with the element background as their paint.
++    pub mask_url: Option<String>,
+     /// `background-image: url()`, and its `background-size` and `-position`.
+     pub bg_url: Option<String>,
+     pub bg_place: Placement,
+@@ -559,6 +567,17 @@ impl Marker {
+     }
+ }
+ 
++/// CSS `zoom`: a positive number or percentage.
++fn parse_zoom(text: &str) -> Option<f32> {
++    let text = text.trim();
++    let zoom = if let Some(percent) = text.strip_suffix('%') {
++        percent.trim().parse::<f32>().ok()? / 100.0
++    } else {
++        text.parse::<f32>().ok()?
++    };
++    (zoom.is_finite() && zoom > 0.0).then_some(zoom)
++}
++
+ /// An SVG paint set from CSS.
+ #[derive(Clone, Debug, PartialEq)]
+ pub enum Paint {
+@@ -629,6 +648,7 @@ impl<'f> Builder<'f> {
+             table: TableStyle::default(),
+             text_shadow: None,
+             split_border: false,
++            mask_url: None,
+             bg_url: None,
+             // shortcut: `auto` draws the image once at its size; backgrounds don't repeat.
+             bg_place: Placement { fit: ObjectFit::None, at: (0.0, 0.0) },
+@@ -783,8 +803,24 @@ impl<'f> Builder<'f> {
      }
  
      /// `font-size` and `color` must be known before anything resolves `em` or `currentColor`.
@@ -1408,8 +1607,18 @@ index 249c4e3..f4958f4 100644
 +
      pub fn apply_early(&mut self, p: &Property) -> bool {
          match p {
++            Property::Custom(c) if c.name.as_ref() == "zoom" => {
++                if let Some(zoom) = parse_zoom(&super::value_text(p)) {
++                    self.ctx.zoom *= zoom;
++                    self.ctx.font_px *= zoom;
++                    self.ctx.parent_font_px *= zoom;
++                    self.text().font_size = Some(AbsoluteLength::Pixels(px(self.ctx.font_px)));
++                }
++            }
              Property::FontSize(size) => {
-@@ -804,6 +816,9 @@ impl<'f> Builder<'f> {
+                 if let Some(v) = self.font_size(size) {
+                     self.ctx.font_px = v;
+@@ -804,6 +840,9 @@ impl<'f> Builder<'f> {
                      self.text().color = Some(c);
                  }
              }
@@ -1419,7 +1628,7 @@ index 249c4e3..f4958f4 100644
              _ => return false,
          }
          true
-@@ -813,6 +828,12 @@ impl<'f> Builder<'f> {
+@@ -813,6 +852,12 @@ impl<'f> Builder<'f> {
          use Property as P;
          match p {
              P::Display(d) => self.display(d),
@@ -1432,7 +1641,20 @@ index 249c4e3..f4958f4 100644
              P::Visibility(v) => {
                  self.s.visibility = Some(match v {
                      CssVisibility::Visible => Visibility::Visible,
-@@ -1077,7 +1098,7 @@ impl<'f> Builder<'f> {
+@@ -914,6 +959,12 @@ impl<'f> Builder<'f> {
+                 }
+             }
+             P::BackgroundImage(images) => self.background_image(images),
++            P::MaskImage(images, _) => {
++                self.mask_url = images.iter().find_map(|image| match image {
++                    Image::Url(url) => Some(url.url.to_string()),
++                    _ => None,
++                })
++            }
+             P::Opacity(a) => self.s.opacity = Some(a.0),
+             P::BoxShadow(shadows, _) => self.box_shadow(shadows),
+             P::BackgroundSize(sizes) => {
+@@ -1077,7 +1128,7 @@ impl<'f> Builder<'f> {
              }
              P::TextOverflow(o, _) => {
                  self.text().text_overflow = match o {
@@ -1441,7 +1663,7 @@ index 249c4e3..f4958f4 100644
                      CssTextOverflow::Clip => None,
                  }
              }
-@@ -1273,7 +1294,8 @@ impl<'f> Builder<'f> {
+@@ -1273,7 +1324,8 @@ impl<'f> Builder<'f> {
                  self.text().line_clamp = n;
                  // A clamped block ends in an ellipsis, as browsers draw it.
                  if n.is_some() {
@@ -1451,7 +1673,25 @@ index 249c4e3..f4958f4 100644
                  }
              }
              P::ZIndex(z) => {
-@@ -2003,7 +2025,13 @@ impl<'f> Builder<'f> {
+@@ -1675,7 +1727,7 @@ impl<'f> Builder<'f> {
+ 
+     fn length_value(&self, v: &LengthValue, font_px: f32) -> Option<f32> {
+         Some(match v {
+-            LengthValue::Rem(n) => n * REM,
++            LengthValue::Rem(n) => n * REM * self.ctx.zoom,
+             LengthValue::Em(n) => n * font_px,
+             LengthValue::Ch(n) => n * self.ctx.ch * font_px,
+             LengthValue::Rch(n) => n * self.ctx.ch * REM,
+@@ -1700,7 +1752,7 @@ impl<'f> Builder<'f> {
+             LengthValue::Vmin(n) => n * self.ctx.vw.min(self.ctx.vh) / 100.0,
+             LengthValue::Vmax(n) => n * self.ctx.vw.max(self.ctx.vh) / 100.0,
+             v => match v.to_px() {
+-                Some(p) => p,
++                Some(p) => p * self.ctx.zoom,
+                 None => {
+                     warn_once(&format!("length unit in {v:?}"));
+                     return None;
+@@ -2003,7 +2055,13 @@ impl<'f> Builder<'f> {
                      | GenericFontFamily::SystemUI
                      | GenericFontFamily::UISansSerif
                      | GenericFontFamily::UIRounded => ".SystemUIFont".into(),
@@ -1467,7 +1707,7 @@ index 249c4e3..f4958f4 100644
                          "Times New Roman".into()
                      }
 diff --git a/src/css/tests.rs b/src/css/tests.rs
-index bdb8ed3..465bd1d 100644
+index bdb8ed3..12ed6c5 100644
 --- a/src/css/tests.rs
 +++ b/src/css/tests.rs
 @@ -1,6 +1,6 @@
@@ -1506,6 +1746,30 @@ index bdb8ed3..465bd1d 100644
  #[test]
  fn calc_mixing_percentages_and_lengths_keeps_both() {
      // TailAdmin's language submenu: `md:inset-e-[calc(100%+14px)]` beside its menu.
+@@ -235,6 +256,23 @@ fn registered_non_inherited_property_uses_initial() {
+     assert_eq!(s[&3].base.padding.top, pxd(7.0));
+ }
+ 
++#[test]
++fn svg_mask_image_replaces_the_solid_icon_background() {
++    let css = ".x { --icon: url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0h10v10z\"/></svg>'); background-color: red; mask-image: var(--icon) }";
++    let c = inner(css, "x");
++    assert!(c.mask_image.is_some());
++    assert_eq!(c.base.background, None);
++}
++
++#[test]
++fn zoom_scales_absolute_lengths_and_text_units() {
++    let css = ".outer { zoom: 125%; width: 100px } .c { padding-left: 10px; margin-left: 1em }";
++    let s = styles(css, "outer", "c", None, WIDE);
++    assert_eq!(s[&2].base.size.width, pxl(125.0));
++    assert_eq!(s[&3].base.padding.left, pxd(12.5));
++    assert_eq!(s[&3].base.margin.left, Some(px(20.0).into()));
++}
++
+ #[test]
+ fn current_color_and_em() {
+     let css = ".outer { font-size: 10px; color: #f00 } .c { font-size: 2em; border-top: 1px solid currentColor; padding-left: 2em }";
 diff --git a/src/input.rs b/src/input.rs
 index dc6fc4e..f4818cb 100644
 --- a/src/input.rs
@@ -1653,7 +1917,7 @@ index dc6fc4e..f4818cb 100644
          if self.inert.get() {
              return el.child(TextElement { input: cx.entity() });
 diff --git a/src/main.rs b/src/main.rs
-index d14c9ac..e5bc366 100644
+index d14c9ac..6fcd7ab 100644
 --- a/src/main.rs
 +++ b/src/main.rs
 @@ -4,6 +4,10 @@ mod css;
@@ -1667,6 +1931,18 @@ index d14c9ac..e5bc366 100644
  mod media;
  mod native;
  mod protocol;
+@@ -261,6 +265,11 @@ fn accept(listener: &UnixListener, child: &mut Child) -> Result<UnixStream> {
+             }
+             Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                 if let Some(status) = child.try_wait()? {
++                    if status.success() {
++                        // A launcher can finish before opening a window when it forwards a deep
++                        // link or another launch request to an already-running instance.
++                        std::process::exit(0);
++                    }
+                     bail!("js process exited before connecting: {status}");
+                 }
+                 std::thread::sleep(Duration::from_millis(10));
 diff --git a/src/media_stub.rs b/src/media_stub.rs
 new file mode 100644
 index 0000000..80679bb
@@ -1710,10 +1986,22 @@ index 0000000..80679bb
 +    format!("{}:{:02}", s / 60, s % 60)
 +}
 diff --git a/src/render.rs b/src/render.rs
-index 90a88a7..fe35042 100644
+index 90a88a7..88028eb 100644
 --- a/src/render.rs
 +++ b/src/render.rs
-@@ -1314,22 +1314,23 @@ impl Root {
+@@ -15,8 +15,9 @@ use futures::channel::mpsc::UnboundedReceiver;
+ use gpui::{
+     AbsoluteLength, AnyElement, AnyWindowHandle, AppContext, Bounds, Context, DefiniteLength, Div,
+     Entity, FocusHandle, Focusable, HighlightStyle, Image, ImageFormat, ImageSource,
+-    InteractiveElement, IntoElement, Length, MouseButton, ParentElement, Pixels, Refineable,
+-    Render, RenderImage, SharedString, Stateful, StatefulInteractiveElement, StyleRefinement,
++    Hsla, InteractiveElement, IntoElement, Length, MouseButton, ObjectFit, ParentElement, Pixels,
++    Refineable, Render, RenderImage, Rgba, SharedString, Stateful, StatefulInteractiveElement,
++    StyleRefinement,
+     Styled, StyledImage, StyledText, Subscription, TextStyleRefinement, WeakEntity, Window,
+     WindowAppearance, canvas, div, img, point, px, ScrollDelta, ScrollHandle,
+ };
+@@ -1314,22 +1315,23 @@ impl Root {
          let Some(value) = value else {
              return el.child(gauge_track(if meter { 0.3 } else { 0.4 })).into_any_element();
          };
@@ -1742,7 +2030,7 @@ index 90a88a7..fe35042 100644
          el.child(gauge_track(if meter { 0.3 } else { 0.4 }).child(bar)).into_any_element()
      }
  
-@@ -1370,6 +1371,7 @@ impl Root {
+@@ -1370,6 +1372,7 @@ impl Root {
          };
          let mut el = self.boxed(id, c);
          natural_size(el.style(), size);
@@ -1750,7 +2038,7 @@ index 90a88a7..fe35042 100644
          if let Some(frame) = player.and_then(|p| p.frame.clone()) {
              // CSS's initial `fill` would stretch it; a video keeps its shape unless styled to.
              let fit = match c.image.fit {
-@@ -1429,7 +1431,7 @@ impl Root {
+@@ -1429,7 +1432,7 @@ impl Root {
          let step = num("step").filter(|s| *s > 0.0).unwrap_or(1.0);
          let value = node.props.value.as_deref().and_then(|v| v.trim().parse::<f32>().ok()).unwrap_or((min + max) / 2.0);
          let at = ((value - min) / (max - min)).clamp(0.0, 1.0);
@@ -1759,7 +2047,16 @@ index 90a88a7..fe35042 100644
          let thumb = px(14.5);
          let track = gauge_track(0.47).child(div().h_full().w(gpui::relative(at)).bg(blue));
          // The thumb's center travels the track less its own width.
-@@ -2257,6 +2259,19 @@ impl Root {
+@@ -1513,7 +1516,7 @@ impl Root {
+         let this = self.this.clone();
+         let mut el = self.boxed(id, c);
+         // The UA sheet's chevron, unless `appearance: none` took it away.
+-        if let Some(layer) = bg_image(c) {
++        if let Some(layer) = mask_image(c).or_else(|| bg_image(c)) {
+             el = el.child(layer);
+         }
+         let mut el = el.child(StyledText::new(chosen));
+@@ -2257,6 +2260,19 @@ impl Root {
          let props = &self.tree.get(id).props;
          let mut el = div().id(("n", id));
          *el.style() = visible_shadows(self.shown(id, c));
@@ -1779,6 +2076,88 @@ index 90a88a7..fe35042 100644
          // A `display: contents` parent has no box to pass its text style down through.
          // shortcut: text directly inside one doesn't get it; only its elements do.
          let contents = std::iter::successors(self.tree.get(id).parent, |&p| self.tree.get(p).parent)
+@@ -2819,7 +2835,11 @@ impl Root {
+             );
+             el = el.child(layer.absolute().top_0().left_0().size_full());
+         }
+-        if let Some(layer) = self.styles.get(&id).and_then(|c| bg_image(c)) {
++        if let Some(layer) = self
++            .styles
++            .get(&id)
++            .and_then(|c| mask_image(c).or_else(|| bg_image(c)))
++        {
+             el = el.child(layer);
+         }
+         let runs = self.list_runs(&mut el, id, disp, &kids);
+@@ -4309,6 +4329,22 @@ fn counter_value(tree: &Tree, styles: &IdMap<std::rc::Rc<Computed>>, owner: u64,
+     }
+ }
+ 
++/// A simple icon mask as a tinted image. This covers the common desktop/browser pattern of
++/// painting an empty box with `background-color` and cutting an SVG glyph out of it with
++/// `mask-image`; it is not general alpha compositing of the element's contents.
++fn mask_image(c: &Computed) -> Option<gpui::Img> {
++    let (url, color) = c.mask_image.as_ref()?;
++    let mut layer = img(css_mask_image(url, *color)?)
++        .absolute()
++        .top_0()
++        .left_0()
++        .size_full()
++        .object_fit(ObjectFit::Contain)
++        .object_position(point(0.5, 0.5));
++    layer.style().corner_radii = c.base.corner_radii.clone();
++    Some(layer)
++}
++
+ /// A background image as a layer under the content, over the background color.
+ fn bg_image(c: &Computed) -> Option<gpui::Img> {
+     let (url, at) = c.bg_image.as_ref()?;
+@@ -4339,6 +4375,45 @@ fn gauge_track(height: f32) -> Div {
+         .border_color(gpui::rgb(0xb2b2b2))
+ }
+ 
++/// A mask image, tinting inline SVG shapes with the element's background color. SVG fill is
++/// inherited by paths that do not set their own, which matches the icon fonts/octicons masks this
++/// is intended for.
++fn css_mask_image(url: &str, color: Hsla) -> Option<ImageSource> {
++    if !url.starts_with("data:image/svg+xml") {
++        return css_image(url);
++    }
++    let (head, body) = url.strip_prefix("data:")?.split_once(',')?;
++    let (base64, body) = match head.strip_suffix(";base64") {
++        Some(_) => (true, body),
++        None => (false, body),
++    };
++    let bytes = match base64 {
++        true => decode_base64(body)?,
++        false => percent_decode(body),
++    };
++    let mut svg = String::from_utf8(bytes).ok()?;
++    let rgba = Rgba::from(color);
++    let channel = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
++    let mut paint = format!(
++        " fill=\"#{:02x}{:02x}{:02x}\"",
++        channel(rgba.r),
++        channel(rgba.g),
++        channel(rgba.b)
++    );
++    if rgba.a < 1.0 {
++        paint.push_str(&format!(" fill-opacity=\"{}\"", rgba.a));
++    }
++    if let Some(start) = svg.find("<svg")
++        && let Some(end) = svg[start..].find('>')
++    {
++        svg.insert_str(start + end, &paint);
++    }
++    Some(ImageSource::from(Arc::new(Image::from_bytes(
++        ImageFormat::Svg,
++        svg.into_bytes(),
++    ))))
++}
++
+ /// A CSS `url()` image: a `data:` URL's, or a file's (see `css_asset`).
+ fn css_image(url: &str) -> Option<ImageSource> {
+     match url.starts_with("data:") {
 diff --git a/vendor/gpui/src/elements/text.rs b/vendor/gpui/src/elements/text.rs
 index 1b93086..e869514 100644
 --- a/vendor/gpui/src/elements/text.rs

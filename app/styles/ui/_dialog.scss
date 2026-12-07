@@ -228,14 +228,16 @@ dialog {
   &.warning {
     .dialog-content::before {
       background-color: var(--dialog-warning-color);
-      -webkit-mask: var(--dialog-icon-alert);
+      -webkit-mask-image: var(--dialog-icon-alert);
+      mask-image: var(--dialog-icon-alert);
     }
   }
 
   &.error {
     .dialog-content::before {
       background-color: var(--dialog-error-color);
-      -webkit-mask: var(--dialog-icon-stop);
+      -webkit-mask-image: var(--dialog-icon-stop);
+      mask-image: var(--dialog-icon-stop);
     }
   }
 

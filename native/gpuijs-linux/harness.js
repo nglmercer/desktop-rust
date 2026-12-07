@@ -1,4 +1,13 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -22,6 +31,87 @@ process.env.GPUIJS_DATA_DIR ??= path.join(
   process.env.HOME ?? '/tmp',
   '.local/share/gpuijs-desktop'
 )
+
+const appUrlSchemes = ['x-github-desktop-auth:', 'x-github-desktop-dev-auth:']
+const initialUrls = [
+  ...(process.env.GPUIJS_APP_URL ? [process.env.GPUIJS_APP_URL] : []),
+  ...(process.argv ?? []).slice(2),
+].filter(value => appUrlSchemes.some(scheme => value.startsWith(scheme)))
+const runtimeDir = process.env.XDG_RUNTIME_DIR ?? '/tmp'
+const uid = process.getuid?.() ?? 'user'
+const urlSocket = path.join(runtimeDir, `gpuijs-desktop-${uid}.sock`)
+const urlEvents = new EventEmitter()
+globalThis.__GPUIJS_PENDING_URLS__ = initialUrls
+globalThis.__GPUIJS_URL_EVENTS__ = urlEvents
+
+const forwardIfRunning = async () => {
+  if (!existsSync(urlSocket)) return false
+  return new Promise(resolve => {
+    let connected = false
+    let finished = false
+    const finish = forwarded => {
+      if (!finished) {
+        finished = true
+        resolve(forwarded)
+      }
+    }
+    const socket = net.createConnection(urlSocket)
+    const fail = () => {
+      socket.destroy()
+      try {
+        unlinkSync(urlSocket)
+      } catch {}
+      finish(false)
+    }
+    socket.setTimeout(750, () => {
+      if (connected) {
+        // The payload is already written; a busy first-instance event loop does
+        // not need to acknowledge it before this instance exits.
+        socket.destroy()
+        finish(true)
+      } else {
+        fail()
+      }
+    })
+    socket.once('error', fail)
+    socket.once('connect', () => {
+      connected = true
+      socket.end(JSON.stringify(initialUrls))
+      socket.once('close', () => finish(true))
+    })
+  })
+}
+if (await forwardIfRunning()) {
+  console.log('[harness] forwarded launch URLs to the running instance')
+  process.exit(0)
+}
+const urlServer = net.createServer(socket => {
+  let text = ''
+  socket.on('data', chunk => {
+    text += chunk
+    if (text.length > 64 * 1024) {
+      socket.destroy()
+      text = ''
+      return
+    }
+    try {
+      const urls = JSON.parse(text)
+      socket.end('ok')
+      if (Array.isArray(urls)) {
+        for (const url of urls) urlEvents.emit('url', url)
+      }
+    } catch {
+      // A large payload can arrive in more than one chunk.
+    }
+  })
+})
+urlServer.listen(urlSocket)
+urlServer.unref?.()
+process.once('exit', () => {
+  try {
+    unlinkSync(urlSocket)
+  } catch {}
+})
 await import(moduleAt(gpuijsRepo, 'js/src/env.js'))
 if (process.env.GPUIJS_DEBUG_LISTENERS) {
   const add = document.addEventListener.bind(document)
@@ -32,7 +122,8 @@ if (process.env.GPUIJS_DEBUG_LISTENERS) {
 }
 const { Window } = await import(moduleAt(gpuijsRepo, 'js/src/index.js'))
 
-location.href = `http://127.0.0.1:9418/#token=${process.env.GPUIJS_DESKTOP_TOKEN ?? ''}`
+const desktopPort = process.env.GPUIJS_DESKTOP_PORT ?? '9418'
+location.href = `http://127.0.0.1:${desktopPort}/#token=${process.env.GPUIJS_DESKTOP_TOKEN ?? ''}`
 const home = process.env.HOME ?? '/tmp'
 const documents = path.join(home, 'Documents')
 globalThis.__GPUIJS_NATIVE__ = true
@@ -58,7 +149,10 @@ if (process.env.GPUIJS_HOOK_TEST && process.env.GPUIJS_AUTOPILOT_REPO) {
     '#!/bin/sh\necho "gpuijs hook output line one"\nsleep 2\nprintf "\\033[31mgpuijs red hook failure\\033[0m\\n"\nsleep 2\necho "gpuijs hook output line three"\nexit 1\n'
   )
   chmodSync(hook, 0o755)
-  writeFileSync(path.join(repo, 'hook-output.txt'), `xterm hook validation ${Date.now()}\n`)
+  writeFileSync(
+    path.join(repo, 'hook-output.txt'),
+    `xterm hook validation ${Date.now()}\n`
+  )
 }
 
 globalThis.__GPUIJS_WINDOW__ = new Window({
@@ -129,6 +223,13 @@ if (process.env.GPUIJS_CUSTOM_EDITOR) {
 
 await import(moduleAt(dist, entry))
 
+if (process.env.GPUIJS_VALIDATE_SHELL) {
+  const shim = Reflect.get(window, '__desktop')
+  shim?.on('url-action', (_sender, action) =>
+    console.log('[harness] url action validation', JSON.stringify(action))
+  )
+}
+
 if (process.env.GPUIJS_AUTOPILOT_REPO) {
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
   const all = selector => [...document.querySelectorAll(selector)]
@@ -168,9 +269,77 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
     await sleep(250)
     await clickText('button', 'Add repository')
     console.log('[harness] autopilot repository submission complete')
+    if (process.env.GPUIJS_VALIDATE_SHELL) {
+      const shim = Reflect.get(window, '__desktop')
+      if (!shim) throw new Error('desktop shim missing for shell validation')
+      const probe = document.createElement('div')
+      probe.style.width = '100px'
+      probe.style.height = '20px'
+      probe.style.position = 'fixed'
+      probe.style.left = '-200px'
+      probe.style.top = '0'
+      document.body.appendChild(probe)
+      await sleep(500)
+      const before = probe.getBoundingClientRect().width
+      shim.send('set-window-zoom-factor', 1.5)
+      await sleep(700)
+      const zoomed = probe.getBoundingClientRect().width
+      const reported = await shim.invoke('get-current-window-zoom-factor')
+      shim.send('execute-menu-item-by-id', 'zoom-reset')
+      await sleep(700)
+      const reset = probe.getBoundingClientRect().width
+      document.documentElement.style.setProperty('zoom', '1.5')
+      await sleep(700)
+      const directZoomed = probe.getBoundingClientRect().width
+      document.documentElement.style.removeProperty('zoom')
+      await sleep(700)
+      const directReset = probe.getBoundingClientRect().width
+      console.log(
+        '[harness] zoom validation',
+        JSON.stringify({
+          before,
+          zoomed,
+          reported,
+          reset,
+          zoomStyle: document.documentElement.style.getPropertyValue('zoom'),
+          directZoomed,
+          directReset,
+          native: Reflect.get(window, '__GPUIJS_NATIVE__') === true,
+          transport: shim.__transport,
+          rootStyleShared:
+            document.documentElement.style === document.body.parentNode?.style,
+        })
+      )
+      probe.remove()
+
+      const mask = document.createElement('div')
+      mask.style.width = '100px'
+      mask.style.height = '100px'
+      mask.style.position = 'fixed'
+      mask.style.left = '20px'
+      mask.style.top = '20px'
+      mask.style.zIndex = '10000'
+      mask.style.backgroundColor = 'red'
+      mask.style.setProperty(
+        'mask-image',
+        'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 100\'><path d=\'M0 0 L100 0 L0 100 Z\'/></svg>")'
+      )
+      document.body.appendChild(mask)
+      await sleep(700)
+      const maskRect = mask.getBoundingClientRect()
+      console.log(
+        '[harness] mask validation',
+        JSON.stringify({
+          width: maskRect.width,
+          height: maskRect.height,
+          mask: mask.style.getPropertyValue('mask-image').slice(0, 48),
+        })
+      )
+    }
     if (process.env.GPUIJS_HOOK_TEST) {
       const summary = await waitFor(
-        () => document.querySelector('.summary-field input, input.summary-field'),
+        () =>
+          document.querySelector('.summary-field input, input.summary-field'),
         'commit summary input'
       )
       await waitFor(
@@ -178,7 +347,9 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
         'commit form'
       )
       summary.value = 'Validate xterm hook output'
-      summary.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }))
+      summary.dispatchEvent(
+        new Event('input', { bubbles: true, cancelable: true })
+      )
       await sleep(1000)
       const commit = await waitFor(
         () =>
@@ -200,7 +371,9 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
           'hook failure xterm'
         )
       } catch (error) {
-        const dialog = document.querySelector('#hook-failed-dialog, dialog, [role="dialog"]')
+        const dialog = document.querySelector(
+          '#hook-failed-dialog, dialog, [role="dialog"]'
+        )
         const nativeFallback = dialog?.textContent?.includes(
           'Ignoring an individual failed hook is not supported by the native backend'
         )
@@ -247,7 +420,9 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
           `[harness] hook ${aborting ? 'abort' : 'ignore'} validation`,
           JSON.stringify({
             clicked: true,
-            hookDialogOpen: Boolean(document.querySelector('#hook-failed-dialog')),
+            hookDialogOpen: Boolean(
+              document.querySelector('#hook-failed-dialog')
+            ),
             genericError: document.body.textContent?.includes(
               'Commit outcome may be uncertain'
             ),
