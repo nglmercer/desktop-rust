@@ -495,7 +495,7 @@ index 9c2e060..5323042 100644
    play() {
      if (this.media.paused) {
 diff --git a/js/src/renderer.js b/js/src/renderer.js
-index 3634664..20c9e61 100644
+index 3634664..73f0136 100644
 --- a/js/src/renderer.js
 +++ b/js/src/renderer.js
 @@ -243,9 +243,9 @@ const escapeText = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace
@@ -989,7 +989,7 @@ index 3634664..20c9e61 100644
        instances.set(inst.hid, inst);
        inst.wired = wire(inst);
        ops.push({ el: [inst.hid, type, inst.wired] });
-@@ -1976,7 +2037,21 @@ export function createRenderer(send, sheets) {
+@@ -1976,7 +2037,23 @@ export function createRenderer(send, sheets) {
      if (msg.type === "benchQuery") {
        const el = body.querySelectorAll(msg.selector)[msg.index ?? 0];
        const r = el?.getBoundingClientRect();
@@ -1003,6 +1003,8 @@ index 3634664..20c9e61 100644
 +            width: r.width,
 +            height: r.height,
 +            value: el.value ?? null,
++            checked: el.checked ?? null,
++            text: (el.textContent ?? "").slice(0, 240),
 +            scrollTop: el.scrollTop ?? 0,
 +            scrollHeight: el.scrollHeight ?? 0,
 +            containsActive: active ? el.contains?.(active) === true : false,
@@ -1012,7 +1014,7 @@ index 3634664..20c9e61 100644
        return send({ t: "bench", req: msg.req, rect });
      }
      if (msg.type === "benchSettle") return setTimeout(() => send({ t: "bench", req: msg.req }), 0);
-@@ -2066,7 +2141,7 @@ export function createRenderer(send, sheets) {
+@@ -2066,7 +2143,7 @@ export function createRenderer(send, sheets) {
          // on Escape and move on arrow keys in their own onKeyDown. Fields report their own keys.
          const { t, id, type, ...init } = msg;
          const dom = Object.assign(new Event(type, { bubbles: true, cancelable: true }), init);
@@ -1021,7 +1023,7 @@ index 3634664..20c9e61 100644
          if (!el) {
            propagate(dom, body);
            return void keyDefault(msg, dom.defaultPrevented);
-@@ -2087,7 +2162,7 @@ export function createRenderer(send, sheets) {
+@@ -2087,7 +2164,7 @@ export function createRenderer(send, sheets) {
        // up to `document`, all before any effect React runs for it (Radix registers outside-press
        // listeners after opening). Cancelling in capture cancels for React too: Radix Select ignores
        // the release of the press that opened it that way.
@@ -1030,7 +1032,7 @@ index 3634664..20c9e61 100644
        const dom = (types ?? []).map(([type, bubbles]) => newDomEvent(type, target, msg, bubbles));
        for (const e of dom) captureOutside(e);
        const event = fire(target, msg.type, msg, dom.some((e) => e.defaultPrevented));
-@@ -2104,7 +2179,7 @@ export function createRenderer(send, sheets) {
+@@ -2104,7 +2181,7 @@ export function createRenderer(send, sheets) {
    // The element under the pointer inside an <svg> at or below `node`: the host draws the svg as
    // one image and only knows its box, so the element is found by geometry. Null off any drawing.
    function svgTarget(node, x, y) {
@@ -1039,7 +1041,7 @@ index 3634664..20c9e61 100644
      for (const svg of svgs.reverse()) {
        // The pointer can reach a drawing that nothing measured yet (the listener is its container):
        // its box is asked for and reported by the next frame. Laying out on the spot would block
-@@ -2129,16 +2204,16 @@ export function createRenderer(send, sheets) {
+@@ -2129,16 +2206,16 @@ export function createRenderer(send, sheets) {
      flush();
      const chain = (n) => {
        const out = [];
@@ -1059,7 +1061,7 @@ index 3634664..20c9e61 100644
      if (prev) for (const type of ["pointerout", "mouseout"]) domEvent(type, prev, msg, true);
      for (const n of from.filter((n) => !to.includes(n))) {
        for (const type of ["pointerleave", "mouseleave"]) domEvent(type, n, msg, false);
-@@ -2247,14 +2322,14 @@ export function createRenderer(send, sheets) {
+@@ -2247,14 +2324,14 @@ export function createRenderer(send, sheets) {
    // A click's default actions for checkable inputs: one toggles itself, and a label clicks its
    // control (a radio hidden `sr-only` behind a styled dot) or focuses a text field.
    function activate(target) {
@@ -1077,7 +1079,7 @@ index 3634664..20c9e61 100644
          const id = n.props.htmlFor;
          const control = id != null ? [...instances.values()].find((i) => i.props?.id === id) : subtree(n).find(LABELABLE);
          if (control && checkable(control)) {
-@@ -2264,7 +2339,7 @@ export function createRenderer(send, sheets) {
+@@ -2264,7 +2341,7 @@ export function createRenderer(send, sheets) {
          return;
        }
        // A button or link inside a label is what was clicked.
@@ -1086,7 +1088,7 @@ index 3634664..20c9e61 100644
      }
    }
    function toggle(input) {
-@@ -2290,30 +2365,33 @@ export function createRenderer(send, sheets) {
+@@ -2290,30 +2367,33 @@ export function createRenderer(send, sheets) {
    // A key's default action once its listeners let it: Escape closes the topmost modal dialog.
    function keyDefault(msg, prevented) {
      if (prevented || editing.keydown(msg) || msg.key !== "Escape") return;
