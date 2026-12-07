@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { getGridElement } from './list-support'
+import { getGridElement } from './grid-element'
 import { Grid, AutoSizer, Index } from 'react-virtualized'
 import { shallowEquals, structuralEquals } from '../../../lib/equality'
 import { FocusContainer } from '../../lib/focus-container'
@@ -86,7 +86,7 @@ interface ISectionListProps {
    * of the row, only its contents and may return null although
    * that will result in an empty list item.
    */
-  readonly rowRenderer: (indexPath: RowIndexPath) => JSX.Element | null
+  readonly rowRenderer: (indexPath: RowIndexPath) => React.JSX.Element | null
 
   /**
    * Optional render function for the keyboard focus tooltip
@@ -98,7 +98,7 @@ interface ISectionListProps {
    */
   readonly renderRowFocusTooltip?: (
     indexPath: RowIndexPath
-  ) => JSX.Element | string | null
+  ) => React.JSX.Element | string | null
 
   /**
    * Whether or not a given section has a header row at the beginning. When

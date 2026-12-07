@@ -71,7 +71,9 @@ type CopilotButtonProps = {
 }
 
 type CommitMessageTestInstance = {
-  readonly renderCopilotButton: () => React.ReactElement | null
+  readonly renderCopilotButton: () => React.ReactElement<{
+    readonly children?: React.ReactNode
+  }> | null
   readonly onCopilotButtonClick: (
     event: Pick<React.MouseEvent<HTMLButtonElement>, 'preventDefault'>
   ) => Promise<void>
@@ -187,7 +189,11 @@ function isElementWithCopilotButtonProps(
 ): node is React.ReactElement<
   CopilotButtonProps & { readonly className?: string }
 > {
-  return React.isValidElement(node) && node.props.className === 'copilot-button'
+  return (
+    React.isValidElement<CopilotButtonProps & { readonly className?: string }>(
+      node
+    ) && node.props.className === 'copilot-button'
+  )
 }
 
 function getCopilotButtonProps(
@@ -1855,7 +1861,6 @@ describe('CommitMessage', () => {
         assert.strictEqual(menu.mock.calls.length, gearDisabled ? 0 : 1)
         const runAction = screen.getByRole('button', {
           name: action,
-          exact: true,
         })
         assert.ok(panel.contains(runAction))
         assert.strictEqual(
@@ -2416,7 +2421,6 @@ describe('CommitMessage', () => {
       fireEvent.click(
         screen.getByRole('button', {
           name: 'Commit 1 file to main',
-          exact: true,
         })
       )
       await waitFor(() =>

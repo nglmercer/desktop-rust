@@ -1230,7 +1230,7 @@ export class List extends React.Component<IListProps, IListState> {
   }
 
   public render() {
-    let content: React.React.JSX.Element[] | React.React.JSX.Element | null
+    let content: React.JSX.Element[] | React.JSX.Element | null
     if (this.resizeObserver) {
       content = this.renderContents(
         this.state.width ?? 0,
