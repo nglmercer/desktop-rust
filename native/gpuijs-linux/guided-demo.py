@@ -85,6 +85,27 @@ def type_text(text, delay=0.06):
         time.sleep(delay)
 
 step(1, 'main repository UI, complex diff and syntax highlighting')
+# Select the large TypeScript fixture if another changed file is initially selected.
+wait_query(bench, '.summary-field input', timeout=15)
+file_rows = []
+clicked_complex = False
+for attempt in range(25):
+    file_rows = []
+    for index in range(12):
+        file_row = bench.query('.file', index)
+        if not file_row:
+            break
+        file_rows.append({'index': index, 'text': file_row.get('text'), 'y': file_row.get('y')})
+        if 'complex.ts' in (file_row.get('text') or ''):
+            bench.click_rect(file_row)
+            clicked_complex = True
+            break
+    if file_rows:
+        break
+    time.sleep(0.2)
+if clicked_complex:
+    time.sleep(pace)
+print('[guided-demo] changed files ' + json.dumps({'rows': file_rows, 'clickedComplex': clicked_complex}), flush=True)
 diff = wait_query(bench, '.diff-container', timeout=20)
 token = None
 for _ in range(40):
@@ -129,7 +150,7 @@ changes = bench.query('#changes-tab')
 if history and changes:
     bench.click_rect(history)
     time.sleep(pace)
-    history_visible = bool(bench.query('.commit-list') or bench.query('.history'))
+    history_visible = bool(bench.query('#commit-list') or bench.query('.history'))
     bench.click_rect(changes)
     time.sleep(pace)
     changes_visible = bool(wait_query(bench, '.diff-container', timeout=8))
@@ -148,6 +169,27 @@ time.sleep(0.9)
 bench.key('Enter')
 time.sleep(2.2)
 closed = wait_gone(bench, '#create-branch', timeout=8)
+# Creating a branch with working-tree changes opens the stash/keep-changes
+# decision dialog. Move the changes with the new branch so the diff remains
+# visible for the rest of the demo.
+time.sleep(0.8)
+stash_dialog = bench.query('#stash-changes')
+stash_handled = False
+if stash_dialog:
+    move_choice = bench.query('#stash-changes input', 1)
+    if move_choice:
+        bench.click_rect(move_choice)
+        time.sleep(0.4)
+        move_choice = bench.query('#stash-changes input', 1) or move_choice
+    ok_button = bench.query('#stash-changes button[type="submit"]', 0)
+    if ok_button:
+        bench.click_rect(ok_button)
+    else:
+        bench.key('Enter')
+    time.sleep(2.0)
+    stash_handled = wait_gone(bench, '#stash-changes', timeout=8)
+else:
+    stash_handled = True
 current = ''
 if repo_path:
     try:
@@ -158,9 +200,13 @@ results['createBranch'] = {
     **focus,
     'branch': branch_name,
     'closed': closed,
+    'stashDialogSeen': bool(stash_dialog),
+    'moveChoiceChecked': bool(move_choice and move_choice.get('checked')),
+    'stashDialogHandled': stash_handled,
     'currentBranch': current,
-    'pass': bool(focus['containsActive']) and closed and (not repo_path or current == branch_name),
+    'pass': bool(focus['containsActive']) and closed and stash_handled and (not repo_path or current == branch_name),
 }
+print('[guided-demo] createBranch ' + json.dumps(results['createBranch'], sort_keys=True), flush=True)
 
 step(5, 'Preferences accelerator and dialog dismissal')
 bench.key(',', control=True)

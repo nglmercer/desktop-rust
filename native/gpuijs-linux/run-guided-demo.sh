@@ -45,6 +45,7 @@ if ((${#missing[@]})); then
 fi
 
 repo=$(mktemp -d /tmp/gpuijs-guided-demo-XXXXXX)
+data_dir=$(mktemp -d /tmp/gpuijs-guided-data-XXXXXX)
 python3 - "$repo" <<'PY'
 import pathlib
 import subprocess
@@ -81,7 +82,7 @@ for index in range(130):
 changed.extend(base)
 changed.append('export const validationTail = alphaOriginal42(7)\n')
 source.write_text(''.join(changed))
-(repo / 'README.md').write_text('# gpuijs guided demo fixture\n\nThis untracked file is intentionally present in Changes.\n')
+(repo / 'zzzz-guided-notes.md').write_text('# gpuijs guided demo fixture\n\nThis untracked file is intentionally present in Changes.\n')
 PY
 
 backend_log=${GPUIJS_GUIDED_BACKEND_LOG:-/tmp/gpuijs-guided-backend.log}
@@ -124,6 +125,7 @@ env \
   GPUIJS_BUN="${GPUIJS_BUN:-$(command -v bun || true)}" \
   GPUIJS_REPO="${GPUIJS_REPO:-$root/../gpuijs}" \
   GPUIJS_AUTOPILOT_REPO="$repo" \
+  GPUIJS_DATA_DIR="${GPUIJS_DATA_DIR:-$data_dir}" \
   GPUIJS_DESKTOP_PORT="$port" \
   GPUIJS_DESKTOP_TOKEN="$token" \
   GPUIJS_BENCH_SOCKET="$bench_sock" \
@@ -145,7 +147,7 @@ if [[ -n $record ]]; then
     printf '[guided-demo] ffmpeg is required for GPUIJS_GUIDED_RECORD\n' >&2
     exit 2
   fi
-  dimensions=$(xdpyinfo 2>/dev/null | awk '/dimensions/{print $2; exit}')
+  dimensions=$(xdpyinfo 2>/dev/null | awk '!found && /dimensions/ { value = $2; found = 1 } END { print value }')
   dimensions=${dimensions:-1280x800}
   printf '[guided-demo] recording X11 screen to %s\n' "$record"
   ffmpeg -hide_banner -loglevel error -y \
