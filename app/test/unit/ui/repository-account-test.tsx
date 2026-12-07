@@ -163,7 +163,7 @@ async function renderAccountDialog(
     closePopup,
     finishSignIn: (result: SignInResult) => {
       assert.ok(callback)
-      callback(result)
+      act(() => callback!(result))
     },
     updateAccounts: (updated: ReadonlyArray<Account>) =>
       view.rerender(<RepositoryAccountDialog {...props} accounts={updated} />),

@@ -64,10 +64,7 @@ export class CopyButton extends React.Component<
         applyTooltipAriaDescribedBy={false}
       >
         {this.renderSymbol()}
-        <AriaLiveContainer
-          message={ariaMessage}
-          trackedUserInput={ariaMessage}
-        />
+        <AriaLiveContainer message={ariaMessage} />
       </Button>
     )
   }

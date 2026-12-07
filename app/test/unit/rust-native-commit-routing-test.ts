@@ -100,9 +100,7 @@ describe('ordinary native commit', () => {
     })
     await expect(
       createCommit(repository, 'message', [], { selectedReview: review })
-    ).rejects.toThrow(
-      /pre-commit hook failed.*checkpoint.*Ignoring an individual failed hook/
-    )
+    ).rejects.toThrow(/pre-commit hook failed.*checkpoint.*before retrying/)
     expect(mocks.publish).toHaveBeenCalledTimes(1)
     expect(mocks.git).not.toHaveBeenCalled()
   })

@@ -1028,7 +1028,7 @@ describe('CopilotPreferences', () => {
     fireEvent.mouseMove(costsButton, { clientX: 20, clientY: 20 })
     advanceTimersBy(400)
 
-    await waitFor(() => assert.ok(screen.getByText('Show credit costs')))
+    assert.ok(screen.getByText('Show credit costs'))
     assert.strictEqual(
       costsButton.getAttribute('aria-describedby'),
       costsPopover.id

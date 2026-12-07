@@ -12,7 +12,7 @@ import {
 import { createAssistedCommitRunHarness } from '../../helpers/assisted-commit-run'
 import { rawGit, seed } from '../../helpers/assisted-commit'
 import { isolateGitConfig } from '../../helpers/git-config'
-import { fireEvent, render, screen } from '../../helpers/ui/render'
+import { fireEvent, render, screen, waitFor } from '../../helpers/ui/render'
 
 async function setup(t: TestContext) {
   await isolateGitConfig(t)
@@ -62,7 +62,7 @@ async function setup(t: TestContext) {
   t.onTestFinished(() => update.mockRestore())
   const dismissed = vi.fn()
   const ref = React.createRef<RepositorySettings>()
-  const mounting = vi.spyOn(RepositorySettings.prototype, 'componentWillMount')
+  const mounting = vi.spyOn(RepositorySettings.prototype, 'componentDidMount')
   t.onTestFinished(() => mounting.mockRestore())
   const element = (
     <RepositorySettings
@@ -80,7 +80,7 @@ async function setup(t: TestContext) {
   await mounting.mock.results[0].value
   const name = screen.getByLabelText('Name')
   assert.ok(name instanceof HTMLInputElement)
-  assert.equal(name.value, 'Original User')
+  await waitFor(() => assert.equal(name.value, 'Original User'))
   const component = ref.current
   assert.ok(component)
   const submitting = vi.fn(component['onSubmit'])

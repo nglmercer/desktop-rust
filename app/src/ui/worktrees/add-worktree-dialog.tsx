@@ -103,7 +103,12 @@ export class AddWorktreeDialog extends React.Component<
       fullPath,
       options
     )
-    this.setState({ creating: false })
+    // Wait for the creating state to commit before dismissal. A successful
+    // dismissal can synchronously unmount this dialog, and a late state update
+    // would otherwise be dropped or warn under concurrent React.
+    await new Promise<void>(resolve => {
+      this.setState({ creating: false }, resolve)
+    })
     if (created) {
       this.props.onDismissed()
     }

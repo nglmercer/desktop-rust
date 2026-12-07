@@ -6,12 +6,7 @@ import { Repository } from '../../../src/models/repository'
 import { GitHubRepository } from '../../../src/models/github-repository'
 import { Owner } from '../../../src/models/owner'
 import { RepositoryListItem } from '../../../src/ui/repositories-list/repository-list-item'
-import {
-  render,
-  fireEvent,
-  screen,
-  waitFor,
-} from '../../helpers/ui/vitest-render'
+import { render, fireEvent, screen } from '../../helpers/ui/vitest-render'
 import { IMatches } from '../../../src/lib/fuzzy-find'
 import {
   advanceTimersBy,
@@ -111,9 +106,7 @@ describe('RepositoryListItem', () => {
     fireEvent.mouseMove(row, { clientX: 20, clientY: 20 })
     advanceTimersBy(400)
 
-    await waitFor(() => {
-      assert.ok(screen.getByText('octocat/desktop', { selector: 'strong' }))
-      assert.ok(screen.getByText(fixtureRepositoryPath))
-    })
+    assert.ok(screen.getByText('octocat/desktop', { selector: 'strong' }))
+    assert.ok(screen.getByText(fixtureRepositoryPath))
   })
 })

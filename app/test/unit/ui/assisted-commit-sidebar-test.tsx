@@ -140,5 +140,6 @@ describe('real assisted Changes sidebar wiring', () => {
         'true'
       )
     )
+    mounted = false
   })
 })

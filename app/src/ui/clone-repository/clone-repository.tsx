@@ -241,7 +241,6 @@ export class CloneRepository extends React.Component<
     }
 
     this.gitHubTabAccount = this.getSelectedAccount()
-    this.initializePath()
   }
 
   public componentDidUpdate(prevProps: ICloneRepositoryProps) {
@@ -272,10 +271,7 @@ export class CloneRepository extends React.Component<
 
   public componentDidMount() {
     this.mounted = true
-    const initialURL = this.props.initialURL
-    if (initialURL) {
-      this.updateUrl(initialURL)
-    }
+    this.initializePath()
 
     this.checkIsTopMostDialog(this.props.isTopMost)
   }
@@ -290,12 +286,16 @@ export class CloneRepository extends React.Component<
     const initialPath = await getDefaultDir()
     const gitHubTabState = { ...this.state.gitHubTabState, path: initialPath }
     const urlTabState = { ...this.state.urlTabState, path: initialPath }
-    this.setState({ initialPath, gitHubTabState, urlTabState })
-
-    // Update the local path based on the current url now that we have an
-    // initial path
-    const selectedTabState = this.getSelectedTabState()
-    this.updateUrl(selectedTabState.url)
+    // Any validation started while the initial path was still being loaded is
+    // now stale; otherwise it can overwrite the initialized path with null.
+    this.pathValidationGeneration++
+    this.setState({ initialPath, gitHubTabState, urlTabState }, () => {
+      // Update the local path based on the current url only after the initial
+      // path state has been committed. Concurrent roots do not make setState
+      // visible synchronously.
+      const selectedTabState = this.getSelectedTabState()
+      this.updateUrl(selectedTabState.url)
+    })
   }
 
   public render() {

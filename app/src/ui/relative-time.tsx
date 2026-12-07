@@ -114,7 +114,11 @@ export class RelativeTime extends React.Component<
 
   public constructor(props: IRelativeTimeProps) {
     super(props)
-    this.state = { absoluteText: '', relativeText: '' }
+    const { absoluteText, relativeText } = getRelativeTimeInfoFromDate(
+      props.date,
+      props.onlyRelative
+    )
+    this.state = { absoluteText, relativeText }
   }
 
   private clearTimer() {
@@ -160,7 +164,7 @@ export class RelativeTime extends React.Component<
     }
   }
 
-  public componentWillMount() {
+  public componentDidMount() {
     this.updateWithDate(this.props.date)
   }
 

@@ -287,7 +287,12 @@ export class Dialog extends React.Component<DialogProps, IDialogState> {
 
   public constructor(props: DialogProps) {
     super(props)
-    this.state = { isAppearing: true, titleId: this.props.titleId }
+    let titleId = this.props.titleId
+    if (!titleId && this.props.title) {
+      const id = typeof this.props.title === 'string' ? this.props.title : '???'
+      titleId = createUniqueId(`Dialog_${this.props.id}_${id}`)
+    }
+    this.state = { isAppearing: true, titleId }
 
     // Observe size changes and let codemirror know
     // when it needs to refresh.
@@ -384,10 +389,6 @@ export class Dialog extends React.Component<DialogProps, IDialogState> {
         titleId: createUniqueId(`Dialog_${this.props.id}_${id}`),
       })
     }
-  }
-
-  public componentWillMount() {
-    this.updateTitleId()
   }
 
   public componentDidMount() {

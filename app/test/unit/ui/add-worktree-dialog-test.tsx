@@ -51,7 +51,7 @@ describe('add worktree dialog settlement', () => {
     t.onTestFinished(() => updates.mockRestore())
     const creating = component['onSubmit']()
     await waitFor(() => assert.equal(create.mock.calls.length, 1))
-    assert.equal(component.state.creating, true)
+    await waitFor(() => assert.equal(component.state.creating, true))
     assert.equal(
       screen
         .getByRole('button', { name: /Create worktree/i, hidden: true })
@@ -112,7 +112,9 @@ describe('add worktree dialog settlement', () => {
       name: /Create worktree/i,
       hidden: true,
     })
-    assert.equal(button.getAttribute('aria-disabled'), 'true')
+    await waitFor(() =>
+      assert.equal(button.getAttribute('aria-disabled'), 'true')
+    )
     finish.resolve()
     await creating
     assert.equal(dismissed.mock.calls.length, 0)

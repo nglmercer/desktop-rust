@@ -1,3 +1,4 @@
+import { act } from 'react'
 import {
   fireEvent,
   render,
@@ -8,7 +9,6 @@ import {
 import assert from 'node:assert'
 import { afterEach, describe, it, vi, type TestContext } from 'vitest'
 import * as React from 'react'
-import { act } from '@testing-library/react'
 
 import { Account } from '../../../src/models/account'
 import { CommitMode } from '../../../src/models/commit-mode'
@@ -838,7 +838,7 @@ describe('CommitMessage', () => {
       rerender({ commitMode: 'copilot' })
 
       const input = screen.getByRole('combobox', { name: /Co-Authors/ })
-      input.focus()
+      act(() => input.focus())
       const container = input.closest('.focus-container')
       assert.ok(container?.classList.contains('focus-within'))
       const pendingFrames = [...frames.values()]
