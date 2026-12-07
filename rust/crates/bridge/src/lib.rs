@@ -262,7 +262,16 @@ async fn upgrade(
     ws: WebSocketUpgrade,
 ) -> Response {
     let expected = format!("http://{}", state.authority);
-    if headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(&expected) {
+    // Browser WebSockets always carry Origin and must keep the exact same-origin
+    // check. Native shells are not browser origins and often cannot send custom
+    // WebSocket headers, so an absent Origin is acceptable; the per-session token
+    // still authenticates the upgraded socket. A present but wrong Origin is a
+    // cross-origin browser request and remains forbidden.
+    if headers
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|origin| origin != expected)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Ok(permit) = state.sessions.clone().try_acquire_owned() else {
