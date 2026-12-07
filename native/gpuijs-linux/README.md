@@ -1,6 +1,6 @@
 # Experimental gpuijs Linux evaluation
 
-This directory contains a throwaway harness for evaluating whether the existing web renderer can run under [gpuijs](https://github.com/Gpuijs/gpuijs) without a WebView. It is not production packaging and does not change the Tao/Wry shell.
+This directory contains a throwaway harness for evaluating whether the existing web renderer can run under [gpuijs](https://github.com/Gpuijs/gpuijs) without a WebView, using the Linux-support fork at [nglmercer/gpuijs](https://github.com/nglmercer/gpuijs). It is not production packaging and does not change the Tao/Wry shell.
 
 ## Current result
 
@@ -43,9 +43,9 @@ Evidence:
 
 This demonstrates that Linux-only migration is much further along than a visual shell prototype. It is still not a complete migration.
 
-## gpuijs fixes included in the patch
+## gpuijs fixes included in the Linux fork
 
-`gpuijs-linux-support.patch` contains local upstream-candidate work on gpuijs, including:
+The [Linux-support fork](https://github.com/nglmercer/gpuijs) contains local upstream-candidate work on gpuijs, including:
 
 - Linux/X11 host support and WGSL/Rust layout fixes;
 - Ctrl+A/C/V/X bindings;
@@ -74,7 +74,7 @@ The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 ski
 - **Editor validation is sufficient for the app's use.** Native input typing, selection, clipboard and undo/redo are validated in commit fields; complex diff scrolling/rendering, syntax highlighting, side-by-side mode and partial line inclusion toggles are validated. desktop-rust uses CodeMirror only as a worker-side runmode highlighter, not as an embedded editor.
 - **Native shell APIs remain incomplete**: window state/control, F11 fullscreen, page zoom and deep-link forwarding are wired in the harness; repository changes are detected through backend polling snapshots rather than inotify-level file watching. The updater is intentionally a Linux-evaluation no-op that reports `update-not-available`, not a production installer. Native confirmation/error dialogs remain incomplete. The application menu is an in-app compatibility layer rather than a native menu; file open/save pickers, folder reveal, external URLs and trash use host-native KDialog/Zenity/xdg-open/gio bridges.
 - **CSS gaps remain small but real**: accent-color, page zoom, the app's RTL ellipsis pattern and simple tinted SVG icon masks are covered, but `direction` is not full bidirectional layout support and mask support is not general alpha compositing or gradient masking.
-- React 16 through real ReactDOM remains an unsupported gpuijs configuration even though it now gets surprisingly far; the stacked React 19 migration removes that peer-version mismatch but still requires this Linux/DOM compatibility patch.
+- React 16 through real ReactDOM remains an unsupported gpuijs configuration even though it now gets surprisingly far; the stacked React 19 migration removes that peer-version mismatch but still requires the Linux/DOM compatibility changes in the fork.
 - Advanced GPUI shader features (multi-stop gradients, group compositing, backdrop blur, filters) are incomplete on Linux.
 
 ## Run it
@@ -86,15 +86,14 @@ pnpm vite:build
 cargo build --locked -p desktop-cli
 ```
 
-Clone gpuijs beside this repository and apply the included patch:
+Clone the Linux-support fork beside this repository:
 
 ```sh
-git clone https://github.com/Gpuijs/gpuijs ../gpuijs
+git clone https://github.com/nglmercer/gpuijs ../gpuijs
 cd ../gpuijs
-git apply ../desktop-rust/native/gpuijs-linux/gpuijs-linux-support.patch
 bun install
 cargo build
-cd ../desktop-rust
+cd -
 ```
 
 Start the backend bridge:
