@@ -55,6 +55,10 @@ export class CSSTransitionReplace extends React.Component<
     }
   }
 
+  public componentDidMount() {
+    this.unmounted = false
+  }
+
   public componentDidUpdate(prevProps: ICSSTransitionReplaceProps) {
     if (prevProps.children !== this.props.children) {
       this.synchronizeChildren()

@@ -44,7 +44,11 @@ import { Terminal } from '../../../src/ui/terminal'
 describe('terminal loads xterm on demand', () => {
   it('replays output written before xterm arrived, in order', async () => {
     const ref = React.createRef<Terminal>()
-    render(<Terminal ref={ref} terminalOutput={'first\n'} />)
+    render(
+      <React.StrictMode>
+        <Terminal ref={ref} terminalOutput={'first\n'} />
+      </React.StrictMode>
+    )
 
     // Nothing has been created yet: the chunk has not loaded.
     expect(fake.instances).toHaveLength(0)

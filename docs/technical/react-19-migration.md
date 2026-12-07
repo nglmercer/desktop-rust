@@ -4,7 +4,7 @@
 
 This branch implements the direct migration to React 19: dependencies and types are upgraded, startup uses `createRoot`, the nested Octicon root and application `findDOMNode` uses are removed, transition compatibility uses supported refs, and the concurrent-rendering regressions found by the suite are fixed in clone initialization, dialog submission, copy announcements, worktree creation and tests.
 
-All legacy `componentWillMount`, `componentWillReceiveProps` and `componentWillUpdate` implementations have been migrated to constructors, `componentDidMount`, `componentDidUpdate` or `getSnapshotBeforeUpdate` as appropriate. `<StrictMode>` is enabled in development; transition compatibility, render-time updates and constructor-time side effects exposed by that validation have been fixed.
+All legacy `componentWillMount`, `componentWillReceiveProps` and `componentWillUpdate` implementations have been migrated to constructors, `componentDidMount`, `componentDidUpdate` or `getSnapshotBeforeUpdate` as appropriate. `<StrictMode>` is enabled in development; transition compatibility, render-time updates, constructor-time side effects and asynchronous mount/unmount races exposed by that validation have been fixed. The latter included terminal initialization and side-by-side syntax highlighting, both now validated end-to-end in gpuijs.
 
 ## Original proposal
 
@@ -26,10 +26,10 @@ Current direct React usage in `app/src`:
 | Portals | 1 `createPortal` use | Still supported |
 | Legacy context/string refs | none found | No migration needed |
 | Class components | about 327 | Can remain initially |
-| `react-virtualized` imports | 8 source files | Package declares React 19 peer support, but compatibility must be runtime-tested because it is old and list behavior is central |
+| `react-virtualized` imports | 8 source files | Package declares React 19 peer support; virtualized rendering, real pointer selection and wheel scrolling were runtime-tested in gpuijs |
 | `react-transition-group` | 7 source files | v4.4.5 remains in use with explicit `nodeRef` ownership; the React internals bridge was removed |
 | `react-css-transition-replace` | removed | Replaced by a small local StrictMode-safe implementation for the one suggested-action use |
-| `@testing-library/react` | 12.1.5 | Must move to v16 plus `@testing-library/dom` for React 19 |
+| `@testing-library/react` | 16.x with `@testing-library/dom` | Upgraded for React 19 |
 
 ## Recommended migration sequence
 
@@ -98,12 +98,11 @@ Exit criteria: full test suite plus manual smoke matrix passes on WebView and gp
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| Virtualized list regressions | High | test early; wrapper before replacement |
-| Focus/scroll timing changes under createRoot | High | manual dialog/list matrix; use refs and targeted `flushSync` only |
+| Virtualized list regressions | Medium/low | full tests plus gpuijs real-pointer selection and wheel-scroll smoke passed |
+| Focus/scroll timing changes under createRoot | Medium | initial list selection/scrolling validated; continue manual dialog matrix before cross-platform release |
 | Legacy lifecycle semantic changes | Medium/high | grouped migration with focused tests |
 | React type migration creates broad compile noise | Medium | fix types before behavior work |
-| Virtualized list compatibility | Medium | runtime-covered by full tests and gpuijs smoke; continue manual matrix validation |
-| xterm/CodeMirror DOM assumptions | Medium | validate after lifecycle/concurrent phases |
+| xterm/CodeMirror DOM assumptions | Low/medium | xterm hook output and CodeMirror syntax highlighting validated in gpuijs; interactive terminal input remains outside the React migration scope |
 | gpuijs compatibility | Positive | React 19 is gpuijs's supported peer version |
 
 ## Estimate

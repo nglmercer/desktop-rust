@@ -247,6 +247,7 @@ export class Tooltip<T extends TooltipTarget> extends React.Component<
   }
 
   public componentDidMount() {
+    this.unmounted = false
     const { target } = this.props
     target.subscribe(this.onTargetRef)
 

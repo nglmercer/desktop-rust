@@ -33,7 +33,8 @@ async function loadXTermTerminal(): Promise<typeof XTermTerminal> {
 }
 
 export class Terminal extends React.Component<TerminalProps> {
-  private terminalRef = React.createRef<HTMLDivElement>()
+  private terminalElement: HTMLDivElement | null = null
+  private startVersion = 0
   private terminal: XTermTerminal | null = null
   private unmounted = false
   /** Output written before xterm finished loading, replayed in order. */
@@ -57,18 +58,28 @@ export class Terminal extends React.Component<TerminalProps> {
 
   public componentWillUnmount(): void {
     this.unmounted = true
+    this.startVersion++
     this.pending = []
     this.terminal?.dispose()
+    this.terminal = null
   }
 
   public componentDidMount() {
-    void this.start()
+    this.unmounted = false
+    const version = ++this.startVersion
+    void this.start(version).catch(error => {
+      console.error('Failed to initialize terminal', error)
+    })
   }
 
-  private async start() {
+  private setTerminalElement = (element: HTMLDivElement | null) => {
+    this.terminalElement = element
+  }
+
+  private async start(version: number) {
     const { terminalOutput, hideCursor, ...initOpts } = this.props
     const XTerm = await loadXTermTerminal()
-    if (this.unmounted) {
+    if (this.unmounted || version !== this.startVersion) {
       return
     }
 
@@ -90,8 +101,8 @@ export class Terminal extends React.Component<TerminalProps> {
       return true
     })
 
-    if (this.terminalRef.current) {
-      terminal.open(this.terminalRef.current)
+    if (this.terminalElement) {
+      terminal.open(this.terminalElement)
       this.terminal = terminal
 
       if (hideCursor !== false) {
@@ -112,6 +123,6 @@ export class Terminal extends React.Component<TerminalProps> {
   }
 
   public render() {
-    return <div ref={this.terminalRef}></div>
+    return <div ref={this.setTerminalElement}></div>
   }
 }

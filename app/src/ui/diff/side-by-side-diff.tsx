@@ -276,6 +276,7 @@ export class SideBySideDiff extends React.Component<
   private unmounted = false
 
   public componentDidMount() {
+    this.unmounted = false
     this.initDiffSyntaxMode()
 
     window.addEventListener('keydown', this.onWindowKeyDown)
