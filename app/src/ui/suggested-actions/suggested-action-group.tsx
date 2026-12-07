@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import ReactCSSTransitionReplace from 'react-css-transition-replace'
+import { CSSTransitionReplace } from '../lib/css-transition-replace'
 
 interface ISuggestedActionGroup {
   readonly children?: React.ReactNode
@@ -39,19 +39,16 @@ export const SuggestedActionGroup: React.FunctionComponent<
     const enableTransitions =
       props.enableTransitions !== undefined ? props.enableTransitions : true
     return (
-      <ReactCSSTransitionReplace
-        transitionAppear={false}
-        overflowHidden={false}
+      <CSSTransitionReplace
         transitionEnter={enableTransitions}
         transitionLeave={enableTransitions}
         transitionName={props.transitions}
-        component="div"
         className={cn}
         transitionEnterTimeout={750}
         transitionLeaveTimeout={500}
       >
         {props.children}
-      </ReactCSSTransitionReplace>
+      </CSSTransitionReplace>
     )
   }
   return <div className={cn}>{props.children}</div>

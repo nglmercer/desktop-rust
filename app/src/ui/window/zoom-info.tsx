@@ -26,6 +26,7 @@ const holdDuration = 750
  */
 export class ZoomInfo extends React.Component<IZoomInfoProps, IZoomInfoState> {
   private infoDisappearTimeoutId: number | null = null
+  private zoomInfoRef = React.createRef<HTMLDivElement>()
   private transitionGroupDisappearTimeoutId: number | null = null
 
   public constructor(props: IZoomInfoProps) {
@@ -100,8 +101,9 @@ export class ZoomInfo extends React.Component<IZoomInfoProps, IZoomInfoState> {
         enter={false}
         exit={true}
         timeout={transitionDuration}
+        nodeRef={this.zoomInfoRef}
       >
-        <div>
+        <div ref={this.zoomInfoRef}>
           <span>{zoomPercent}</span>
         </div>
       </CSSTransition>

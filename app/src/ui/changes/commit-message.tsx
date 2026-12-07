@@ -378,6 +378,7 @@ export class CommitMessage extends React.Component<
   private wrapperRef = React.createRef<HTMLDivElement>()
   private manualFieldsRef = React.createRef<HTMLDivElement>()
   private assistedOptionsRef = React.createRef<HTMLDivElement>()
+  private copilotPanelContainerRef = React.createRef<HTMLDivElement>()
   private commitModeButtonRef = React.createRef<DropdownSelectButton>()
   private summaryGroupRef = React.createRef<HTMLDivElement>()
   private summaryTextInput: HTMLInputElement | null = null
@@ -2260,11 +2261,13 @@ export class CommitMessage extends React.Component<
         classNames="copilot-commit-panel-transition"
         mountOnEnter={true}
         unmountOnExit={true}
+        nodeRef={this.copilotPanelContainerRef}
       >
         <div
           className="copilot-commit-panel-container"
+          ref={this.copilotPanelContainerRef}
           aria-hidden={isCopilotCommitMode ? undefined : true}
-          {...{ inert: isCopilotCommitMode ? undefined : '' }}
+          inert={!isCopilotCommitMode || undefined}
         >
           <CopilotCommitPanel
             filesSelectedCount={filesSelected.length}

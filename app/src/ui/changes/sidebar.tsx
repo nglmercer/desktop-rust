@@ -135,6 +135,8 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
     IAutocompletionProvider<any>
   > | null = null
   private changesListRef = React.createRef<FilterChangesList>()
+  private undoCommitTransitionNodeRef: React.RefObject<HTMLDivElement | null> =
+    { current: null }
 
   public constructor(props: IChangesSidebarProps) {
     super(props)
@@ -395,6 +397,7 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
           classNames="undo"
           appear={true}
           timeout={UndoCommitAnimationTimeout}
+          nodeRef={this.undoCommitTransitionNodeRef}
         >
           <UndoCommit
             isPushPullFetchInProgress={this.props.isPushPullFetchInProgress}
@@ -402,6 +405,7 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
             onUndo={this.onUndo}
             emoji={this.props.emoji}
             isCommitting={this.props.isCommitting}
+            rootRef={this.undoCommitTransitionNodeRef}
           />
         </CSSTransition>
       )

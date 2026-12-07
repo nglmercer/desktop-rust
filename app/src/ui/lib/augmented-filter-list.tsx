@@ -263,6 +263,23 @@ export class AugmentedSectionFilterList<
     this.state = createStateUpdateWithProps(props, null)
   }
 
+  public static getDerivedStateFromProps(
+    props: IAugmentedSectionFilterListProps<any>,
+    state: IAugmentedSectionFilterListState<any>
+  ) {
+    if (
+      state.lastGroups !== props.groups ||
+      state.lastFilterText !== props.filterText ||
+      state.lastSelectedItems !== props.selectedItems ||
+      state.lastFilterMethod !== props.filterMethod ||
+      state.lastRenderGroupHeader !== props.renderGroupHeader
+    ) {
+      return createStateUpdateWithProps(props, state)
+    }
+
+    return null
+  }
+
   public componentDidUpdate(
     prevProps: IAugmentedSectionFilterListProps<T>,
     prevState: IAugmentedSectionFilterListState<T>
@@ -388,18 +405,6 @@ export class AugmentedSectionFilterList<
   }
 
   public render() {
-    if (
-      this.state.lastGroups !== this.props.groups ||
-      this.state.lastFilterText !== this.props.filterText ||
-      this.state.lastSelectedItems !== this.props.selectedItems ||
-      this.state.lastFilterMethod !== this.props.filterMethod ||
-      this.state.lastRenderGroupHeader !== this.props.renderGroupHeader
-    ) {
-      // React retries the render immediately after this update, before any
-      // inconsistent rows derived from the previous props can be committed.
-      this.setState(createStateUpdateWithProps(this.props, this.state))
-    }
-
     return (
       <div className={classnames('filter-list', this.props.className)}>
         {this.renderLiveContainer()}

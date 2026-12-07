@@ -2,9 +2,9 @@
 
 ## Current implementation status
 
-This branch implements the direct migration to React 19: dependencies and types are upgraded, startup uses `createRoot`, the nested Octicon root and application `findDOMNode` uses are removed, transition compatibility is bridged, and the concurrent-rendering regressions found by the suite are fixed in clone initialization, dialog submission, copy announcements, worktree creation and tests.
+This branch implements the direct migration to React 19: dependencies and types are upgraded, startup uses `createRoot`, the nested Octicon root and application `findDOMNode` uses are removed, transition compatibility uses supported refs, and the concurrent-rendering regressions found by the suite are fixed in clone initialization, dialog submission, copy announcements, worktree creation and tests.
 
-All legacy `componentWillMount`, `componentWillReceiveProps` and `componentWillUpdate` implementations have been migrated to constructors, `componentDidMount`, `componentDidUpdate` or `getSnapshotBeforeUpdate` as appropriate. StrictMode is not enabled yet; the next validation phase is concurrent/StrictMode behavior auditing.
+All legacy `componentWillMount`, `componentWillReceiveProps` and `componentWillUpdate` implementations have been migrated to constructors, `componentDidMount`, `componentDidUpdate` or `getSnapshotBeforeUpdate` as appropriate. `<StrictMode>` is enabled in development; transition compatibility, render-time updates and constructor-time side effects exposed by that validation have been fixed.
 
 ## Original proposal
 
@@ -22,13 +22,13 @@ Current direct React usage in `app/src`:
 |---|---:|---|
 | Legacy mount API | 2 `ReactDOM.render` call sites | Removed; use `createRoot` once at startup and eliminate the nested Octicon render |
 | `findDOMNode` | 10 direct uses | Removed; replace with explicit refs |
-| Legacy lifecycles | 0 `componentWillMount`, 0 `componentWillReceiveProps`, 0 `componentWillUpdate` | Lifecycle modernization is complete; StrictMode validation remains pending |
+| Legacy lifecycles | 0 `componentWillMount`, 0 `componentWillReceiveProps`, 0 `componentWillUpdate` | Lifecycle modernization and initial StrictMode validation are complete |
 | Portals | 1 `createPortal` use | Still supported |
 | Legacy context/string refs | none found | No migration needed |
 | Class components | about 327 | Can remain initially |
 | `react-virtualized` imports | 8 source files | Package declares React 19 peer support, but compatibility must be runtime-tested because it is old and list behavior is central |
-| `react-transition-group` | 7 source files | v4.4.5 accepts React >=16.6 and should remain usable |
-| `react-css-transition-replace` | direct dependency | Peer range only React 15/16; replace or fork |
+| `react-transition-group` | 7 source files | v4.4.5 remains in use with explicit `nodeRef` ownership; the React internals bridge was removed |
+| `react-css-transition-replace` | removed | Replaced by a small local StrictMode-safe implementation for the one suggested-action use |
 | `@testing-library/react` | 12.1.5 | Must move to v16 plus `@testing-library/dom` for React 19 |
 
 ## Recommended migration sequence
@@ -57,7 +57,7 @@ Exit criteria: renderer boots, typecheck passes, focused UI tests run, and the a
    - side-by-side diff virtual rows
    - scroll restoration and row measurement
 2. If runtime failures appear, create a thin compatibility wrapper first rather than rewriting all lists at once. If that fails, migrate the internal list abstraction to `react-window` or `@tanstack/react-virtual`; `@tanstack/react-virtual` is hook-first, so it probably requires wrapper components inside the existing class-based list API.
-3. Replace `react-css-transition-replace`; it is explicitly outside React 19's peer range. Prefer `react-transition-group` because it is already used elsewhere, or implement the small crossfade behavior locally.
+3. `react-css-transition-replace` has been replaced by a small local implementation because it was explicitly outside React 19's peer range and used `UNSAFE_componentWillReceiveProps`.
 4. Keep `react-transition-group` 4.4.5 unless runtime issues prove otherwise.
 
 Exit criteria: virtualized scrolling, selection, diff rendering and transition animations pass manual and automated checks.
@@ -77,7 +77,7 @@ Do not convert classes to hooks in this phase. That is a separate optional moder
 
 After the app works on React 19, enable strict/concurrent validation:
 
-1. Add React `<StrictMode>` only after legacy lifecycles are removed.
+1. React `<StrictMode>` is enabled in development after legacy lifecycles were removed.
 2. Audit synchronous measurement/update chains. Where code renders then immediately measures/scrolls, use explicit refs and, only where necessary, `flushSync` at event boundaries.
 3. Update tests for automatic batching: wrap event-producing interactions in `act` and avoid assertions that depend on intermediate unbatched renders.
 4. Validate keyboard handling, dialogs, focus traps, virtual lists, diff scrolling, xterm output and CodeMirror.
@@ -91,7 +91,7 @@ Exit criteria: full test suite plus manual smoke matrix passes on WebView and gp
 3. **PR 3:** replace/compat-patch transition dependencies.
 4. **PRs 4-7:** lifecycle migrations grouped by UI area (dialogs/forms, lists, history/diff, preferences/welcome).
 5. **PR 8:** testing-library and test batching fixes.
-6. **PR 9:** StrictMode/concurrent validation fixes.
+6. **PR 9:** StrictMode/concurrent validation fixes (implemented on the migration branch).
 7. **Final validation PR:** Linux/Windows/macOS WebView plus gpuijs harness evidence.
 
 ## Risk assessment
@@ -102,7 +102,7 @@ Exit criteria: full test suite plus manual smoke matrix passes on WebView and gp
 | Focus/scroll timing changes under createRoot | High | manual dialog/list matrix; use refs and targeted `flushSync` only |
 | Legacy lifecycle semantic changes | Medium/high | grouped migration with focused tests |
 | React type migration creates broad compile noise | Medium | fix types before behavior work |
-| `react-css-transition-replace` incompatibility | Medium | replace with existing transition dependency |
+| Virtualized list compatibility | Medium | runtime-covered by full tests and gpuijs smoke; continue manual matrix validation |
 | xterm/CodeMirror DOM assumptions | Medium | validate after lifecycle/concurrent phases |
 | gpuijs compatibility | Positive | React 19 is gpuijs's supported peer version |
 
@@ -112,4 +112,4 @@ A careful direct migration is medium-sized, not a UI rewrite: roughly 1-2 Devin 
 
 ## Decision
 
-Proceed directly to React 19 rather than stopping at React 18. The implementation confirms this is viable: typecheck, production build, focused runtime tests and the gpuijs Linux smoke all run on React 19. React 18 can still be used as a diagnostic rollback point, but the end state should be React 19 because gpuijs officially targets it and maintaining a React 16/18 compatibility layer has no long-term value for this fork.
+Proceed directly to React 19 rather than stopping at React 18. The implementation confirms this is viable: typecheck, production build, the full unit suite and the gpuijs Linux StrictMode smoke all run on React 19 without transition/lifecycle warnings in the smoke log. React 18 can still be used as a diagnostic rollback point, but the end state should be React 19 because gpuijs officially targets it and maintaining a React 16/18 compatibility layer has no long-term value for this fork.

@@ -21,6 +21,9 @@ interface IUndoCommitProps {
 
   /** whether a committing is in progress */
   readonly isCommitting: boolean
+
+  /** Ref to the root element used by the parent transition. */
+  readonly rootRef?: React.RefObject<HTMLDivElement | null>
 }
 
 /** The Undo Commit component. */
@@ -34,7 +37,12 @@ export class UndoCommit extends React.Component<IUndoCommitProps, {}> {
 
     const authorDate = this.props.commit.author.date
     return (
-      <div id="undo-commit" role="group" aria-label="Undo commit">
+      <div
+        id="undo-commit"
+        role="group"
+        aria-label="Undo commit"
+        ref={this.props.rootRef}
+      >
         <div className="commit-info">
           <div className="ago">
             Committed <RelativeTime date={authorDate} />

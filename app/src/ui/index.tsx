@@ -381,14 +381,16 @@ ipcRenderer.on('cli-action', (_, action) =>
 })(Grid.defaultProps, Reflect.get(Grid, 'propTypes'))
 
 createRoot(document.getElementById('desktop-app-container')!).render(
-  <App
-    dispatcher={dispatcher}
-    appStore={appStore}
-    repositoryStateManager={repositoryStateManager}
-    issuesStore={issuesStore}
-    gitHubUserStore={gitHubUserStore}
-    aheadBehindStore={aheadBehindStore}
-    notificationsDebugStore={notificationsDebugStore}
-    startTime={startTime}
-  />
+  <React.StrictMode>
+    <App
+      dispatcher={dispatcher}
+      appStore={appStore}
+      repositoryStateManager={repositoryStateManager}
+      issuesStore={issuesStore}
+      gitHubUserStore={gitHubUserStore}
+      aheadBehindStore={aheadBehindStore}
+      notificationsDebugStore={notificationsDebugStore}
+      startTime={startTime}
+    />
+  </React.StrictMode>
 )

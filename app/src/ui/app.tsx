@@ -293,6 +293,8 @@ export class App extends React.Component<IAppProps, IAppState> {
   private updateIntervalHandle?: number
 
   private repositoryViewRef = React.createRef<RepositoryView>()
+  private readonly popupTransitionNodeRef: React.RefObject<HTMLDialogElement | null> =
+    { current: null }
 
   /**
    * Gets a value indicating whether or not we're currently showing a
@@ -314,14 +316,41 @@ export class App extends React.Component<IAppProps, IAppState> {
   public constructor(props: IAppProps) {
     super(props)
 
-    props.dispatcher.loadInitialState().then(() => {
+    this.state = props.appStore.getState()
+  }
+
+  public componentWillUnmount() {
+    window.clearInterval(this.updateIntervalHandle)
+    window.removeEventListener(
+      'desktop-native-file-drop',
+      this.onNativeFileDrop
+    )
+
+    if (__DARWIN__) {
+      window.removeEventListener('keydown', this.onMacOSWindowKeyDown)
+    }
+  }
+
+  private showAddLocalRepo = () => showAddLocalRepo(this)
+
+  private showCreateRepository = () => showCreateRepository(this)
+
+  private showCloneRepo = (cloneUrl?: string) => showCloneRepo(this, cloneUrl)
+
+  private showCreateTutorialRepositoryPopup = () =>
+    showCreateTutorialRepositoryPopup(this)
+
+  private onResumeTutorialRepository = () => onResumeTutorialRepository(this)
+
+  public componentDidMount() {
+    this.props.dispatcher.loadInitialState().then(() => {
       this.loading = false
       this.forceUpdate()
 
       requestIdleCallback(
         () => {
           const now = performance.now()
-          sendReady(now - props.startTime)
+          sendReady(now - this.props.startTime)
 
           requestIdleCallback(() => {
             this.performDeferredLaunchActions()
@@ -331,13 +360,12 @@ export class App extends React.Component<IAppProps, IAppState> {
       )
     })
 
-    this.state = props.appStore.getState()
-    props.appStore.onDidUpdate(state => {
+    this.props.appStore.onDidUpdate(state => {
       this.setState(state)
     })
 
-    props.appStore.onDidError(error => {
-      props.dispatcher.postError(error)
+    this.props.appStore.onDidError(error => {
+      this.props.dispatcher.postError(error)
     })
 
     ipcRenderer.on('menu-event', (_, name) => this.onMenuEvent(name))
@@ -387,18 +415,47 @@ export class App extends React.Component<IAppProps, IAppState> {
     })
 
     dragAndDropManager.onDragEnded(this.onDragEnd)
-  }
 
-  public componentWillUnmount() {
-    window.clearInterval(this.updateIntervalHandle)
-    window.removeEventListener(
-      'desktop-native-file-drop',
-      this.onNativeFileDrop
-    )
+    window.addEventListener('desktop-native-file-drop', this.onNativeFileDrop)
+    document.ondragover = e => {
+      if (e.dataTransfer != null) {
+        if (this.isShowingModal) {
+          e.dataTransfer.dropEffect = 'none'
+        } else {
+          e.dataTransfer.dropEffect = 'copy'
+        }
+      }
+
+      e.preventDefault()
+    }
+
+    document.ondrop = e => {
+      e.preventDefault()
+    }
+
+    document.body.ondrop = e => {
+      if (this.isShowingModal) {
+        return
+      }
+      if (e.dataTransfer != null) {
+        const files = e.dataTransfer.files
+        void this.handleDroppedPaths(pathsForDroppedFiles(files))
+      }
+      e.preventDefault()
+    }
+
+    if (shouldRenderApplicationMenu()) {
+      window.addEventListener('keydown', this.onWindowKeyDown)
+      window.addEventListener('keyup', this.onWindowKeyUp)
+    }
 
     if (__DARWIN__) {
-      window.removeEventListener('keydown', this.onMacOSWindowKeyDown)
+      window.addEventListener('keydown', this.onMacOSWindowKeyDown)
     }
+
+    document.addEventListener('focus', this.onDocumentFocus, {
+      capture: true,
+    })
   }
 
   private async performDeferredLaunchActions() {
@@ -823,276 +880,6 @@ export class App extends React.Component<IAppProps, IAppState> {
     }
   }
 
-  private showAddLocalRepo = () => {
-    return this.props.dispatcher.showPopup({ type: PopupType.AddRepository })
-  }
-
-  private showCreateRepository = () => {
-    this.props.dispatcher.showPopup({
-      type: PopupType.CreateRepository,
-    })
-  }
-
-  private showCloneRepo = (cloneUrl?: string) => {
-    let initialURL: string | null = null
-
-    if (cloneUrl !== undefined) {
-      this.props.dispatcher.changeCloneRepositoriesTab(
-        CloneRepositoryTab.Generic
-      )
-      initialURL = cloneUrl
-    }
-
-    return this.props.dispatcher.showPopup({
-      type: PopupType.CloneRepository,
-      initialURL,
-    })
-  }
-
-  private showCreateTutorialRepositoryPopup = () => {
-    const account =
-      this.state.accounts.find(isDotComAccount) ?? this.state.accounts.at(0)
-
-    if (!account) {
-      return
-    }
-
-    this.props.dispatcher.showPopup({
-      type: PopupType.CreateTutorialRepository,
-      account,
-    })
-  }
-
-  private onResumeTutorialRepository = () => {
-    const tutorialRepository = this.getSelectedTutorialRepository()
-    if (!tutorialRepository) {
-      return
-    }
-
-    this.props.dispatcher.resumeTutorial(tutorialRepository)
-  }
-
-  private getSelectedTutorialRepository() {
-    const { selectedState } = this.state
-    const selectedRepository =
-      selectedState && selectedState.type === SelectionType.Repository
-        ? selectedState.repository
-        : null
-
-    const isTutorialRepository =
-      selectedRepository && selectedRepository.isTutorialRepository
-
-    return isTutorialRepository ? selectedRepository : null
-  }
-
-  private showAbout() {
-    this.props.dispatcher.showPopup({ type: PopupType.About })
-  }
-
-  private async showHistory(
-    shouldFocusHistory: boolean,
-    showBranchList: boolean = false
-  ) {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    await this.props.dispatcher.closeCurrentFoldout()
-
-    await this.props.dispatcher.initializeCompare(state.repository, {
-      kind: HistoryTabMode.History,
-    })
-
-    await this.props.dispatcher.changeRepositorySection(
-      state.repository,
-      RepositorySectionTab.History
-    )
-
-    await this.props.dispatcher.updateCompareForm(state.repository, {
-      filterText: '',
-      showBranchList,
-    })
-
-    if (shouldFocusHistory) {
-      this.repositoryViewRef.current?.setFocusHistoryNeeded()
-    }
-  }
-
-  private async showChanges(shouldFocusChanges: boolean) {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    this.props.dispatcher.closeCurrentFoldout()
-
-    await this.props.dispatcher.changeRepositorySection(
-      state.repository,
-      RepositorySectionTab.Changes
-    )
-
-    if (shouldFocusChanges) {
-      this.repositoryViewRef.current?.setFocusChangesNeeded()
-    }
-  }
-
-  private chooseRepository() {
-    if (
-      this.state.currentFoldout &&
-      this.state.currentFoldout.type === FoldoutType.Repository
-    ) {
-      return this.props.dispatcher.closeFoldout(FoldoutType.Repository)
-    }
-
-    return this.props.dispatcher.showFoldout({
-      type: FoldoutType.Repository,
-    })
-  }
-
-  private showBranches() {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    if (
-      this.state.currentFoldout &&
-      this.state.currentFoldout.type === FoldoutType.Branch
-    ) {
-      return this.props.dispatcher.closeFoldout(FoldoutType.Branch)
-    }
-
-    return this.props.dispatcher.showFoldout({ type: FoldoutType.Branch })
-  }
-
-  private showWorktrees() {
-    if (!enableWorktreeSupport()) {
-      return
-    }
-
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    if (
-      this.state.currentFoldout &&
-      this.state.currentFoldout.type === FoldoutType.Worktree
-    ) {
-      return this.props.dispatcher.closeFoldout(FoldoutType.Worktree)
-    }
-
-    return this.props.dispatcher.showFoldout({ type: FoldoutType.Worktree })
-  }
-
-  private showCreateWorktree() {
-    if (!enableWorktreeSupport()) {
-      return
-    }
-
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    this.props.dispatcher.showPopup({
-      type: PopupType.AddWorktree,
-      repository: state.repository,
-    })
-  }
-
-  private push(options?: { forceWithLease: boolean }) {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    if (options && options.forceWithLease) {
-      this.props.dispatcher.confirmOrForcePush(state.repository)
-    } else {
-      this.props.dispatcher.push(state.repository)
-    }
-  }
-
-  private async pull() {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    this.props.dispatcher.pull(state.repository)
-  }
-
-  private async fetch() {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    this.props.dispatcher.fetch(state.repository, FetchType.UserInitiatedTask)
-  }
-
-  private showStashedChanges() {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    this.props.dispatcher.selectStashedFile(state.repository)
-  }
-
-  private hideStashedChanges() {
-    const state = this.state.selectedState
-    if (state == null || state.type !== SelectionType.Repository) {
-      return
-    }
-
-    this.props.dispatcher.hideStashedChanges(state.repository)
-  }
-
-  public componentDidMount() {
-    window.addEventListener('desktop-native-file-drop', this.onNativeFileDrop)
-    document.ondragover = e => {
-      if (e.dataTransfer != null) {
-        if (this.isShowingModal) {
-          e.dataTransfer.dropEffect = 'none'
-        } else {
-          e.dataTransfer.dropEffect = 'copy'
-        }
-      }
-
-      e.preventDefault()
-    }
-
-    document.ondrop = e => {
-      e.preventDefault()
-    }
-
-    document.body.ondrop = e => {
-      if (this.isShowingModal) {
-        return
-      }
-      if (e.dataTransfer != null) {
-        const files = e.dataTransfer.files
-        void this.handleDroppedPaths(pathsForDroppedFiles(files))
-      }
-      e.preventDefault()
-    }
-
-    if (shouldRenderApplicationMenu()) {
-      window.addEventListener('keydown', this.onWindowKeyDown)
-      window.addEventListener('keyup', this.onWindowKeyUp)
-    }
-
-    if (__DARWIN__) {
-      window.addEventListener('keydown', this.onMacOSWindowKeyDown)
-    }
-
-    document.addEventListener('focus', this.onDocumentFocus, {
-      capture: true,
-    })
-  }
 
   private onDocumentFocus = (event: FocusEvent) => {
     this.props.dispatcher.appFocusedElementChanged()
@@ -1559,10 +1346,17 @@ export class App extends React.Component<IAppProps, IAppState> {
 
     return (
       <>
-        {allPopups.map(popup => {
+        {allPopups.map((popup, index) => {
           const isTopMost = this.state.currentPopup?.id === popup.id
           return (
-            <DialogStackContext.Provider key={popup.id} value={{ isTopMost }}>
+            <DialogStackContext.Provider
+              key={popup.id}
+              value={{
+                isTopMost,
+                registerDialogElement:
+                  index === 0 ? this.onPopupTransitionDialogRef : undefined,
+              }}
+            >
               {this.popupContent(popup, isTopMost)}
             </DialogStackContext.Provider>
           )
@@ -3330,13 +3124,21 @@ export class App extends React.Component<IAppProps, IAppState> {
 
   private onQuitAndInstall = () => updateStore.quitAndInstallUpdate()
 
+  private onPopupTransitionDialogRef = (dialog: HTMLDialogElement | null) => {
+    this.popupTransitionNodeRef.current = dialog
+  }
+
   private renderPopups() {
     const popupContent = this.allPopupContent()
 
     return (
       <TransitionGroup>
         {popupContent && (
-          <CSSTransition classNames="modal" timeout={dialogTransitionTimeout}>
+          <CSSTransition
+            classNames="modal"
+            timeout={dialogTransitionTimeout}
+            nodeRef={this.popupTransitionNodeRef}
+          >
             {popupContent}
           </CSSTransition>
         )}

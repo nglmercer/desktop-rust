@@ -18,6 +18,9 @@ export interface IDialogStackContext {
    * interacted with by the user. This will also determine if event listeners
    * will be active or not. */
   isTopMost: boolean
+
+  /** Registers the native dialog used by the popup transition. */
+  readonly registerDialogElement?: (dialog: HTMLDialogElement | null) => void
 }
 
 /**
@@ -779,6 +782,7 @@ export class Dialog extends React.Component<DialogProps, IDialogState> {
 
     this.dialogElement = e
     this.props.onDialogRef?.(e)
+    this.context.registerDialogElement?.(e)
   }
 
   private onKeyDown = (event: React.KeyboardEvent) => {

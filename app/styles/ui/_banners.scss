@@ -4,8 +4,9 @@
 @import 'banners/open_thank_you_card';
 @import 'banners/os-not-supported';
 
+$banner-height: 30px;
+
 .banner {
-  $banner-height: 30px;
   height: $banner-height;
   position: relative;
   display: flex;
@@ -85,5 +86,41 @@
     height: auto;
     padding-top: var(--spacing-half);
     padding-bottom: var(--spacing-half);
+  }
+}
+
+.banner-transition-wrapper {
+  height: $banner-height;
+  overflow: hidden;
+  flex: none;
+
+  &.banner-enter {
+    height: 0;
+    opacity: 0;
+
+    &.banner-enter-active {
+      height: $banner-height;
+      opacity: 1;
+      transition:
+        height 300ms ease-in-out,
+        opacity 200ms ease-in 300ms;
+    }
+  }
+
+  &.banner-exit {
+    height: $banner-height;
+    opacity: 1;
+
+    &.banner-exit-active {
+      height: 0;
+      opacity: 0;
+      transition:
+        height 225ms ease-in-out 175ms,
+        opacity 175ms ease-in;
+    }
+  }
+
+  @media (max-width: 960px) {
+    height: auto;
   }
 }
