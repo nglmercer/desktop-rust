@@ -117,4 +117,23 @@ python3 native/gpuijs-linux/bench-validate.py /tmp/gpuijs-bench.sock
 
 The validator expects the repository to contain a large TypeScript working-tree diff. It reports JSON for complex-diff rendering/scrolling, dialog focus/Escape behavior, pointer-drag resizing and native-input copy/cut/paste.
 
+## Guided video validation demo
+
+For a slower, human-visible validation suitable for screen recording, use the guided demo after building desktop-rust and gpuijs:
+
+```sh
+native/gpuijs-linux/run-guided-demo.sh
+```
+
+The script creates a disposable repository with a complex TypeScript diff, starts the backend and native harness, announces each step in the terminal, and uses real platform input to validate diff rendering/scrolling, History/Changes tabs, Create Branch submission and checkout, Preferences, panel resizing, typing, selection, copy, cut and paste. It emits machine-readable JSON and exits nonzero if a check fails, so agents can use the same command without watching the video.
+
+To record the X11 screen automatically while the demo runs:
+
+```sh
+GPUIJS_GUIDED_RECORD=/tmp/gpuijs-guided-demo.mp4 \
+  native/gpuijs-linux/run-guided-demo.sh
+```
+
+Use `GPUIJS_GUIDED_PACE` to slow down or speed up the visual steps (default `1.0`) and `GPUIJS_GUIDED_HOLD=0` for non-interactive agent runs. The fixture repository and backend/harness logs are printed at the end for inspection.
+
 The harness intentionally keeps running after uncaught renderer exceptions so missing APIs are visible in logs instead of ending the experiment at the first failure.
