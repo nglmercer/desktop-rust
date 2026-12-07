@@ -267,7 +267,16 @@ export async function clone(
     const destination = await canonicalMutationPath(operationPath)
     return withRepositoryGitResourceMutation([destination], () => {
       const source = getLocalCloneSourcePath(url)
-      const operation = () => cloneCore(url, path, options, progressCallback)
+      // The native backend intentionally runs clone from the destination
+      // parent, so a renderer-relative local path has no meaningful working
+      // directory there. Preserve the legacy renderer-cwd interpretation by
+      // resolving plain local paths before crossing the host boundary. File
+      // URLs already carry absolute path semantics and must retain their
+      // transport form.
+      const backendUrl =
+        source !== null && !url.startsWith('file://') ? source : url
+      const operation = () =>
+        cloneCore(backendUrl, path, options, progressCallback)
       return source === null
         ? operation()
         : withLocalCloneSourceRead(source, operation)
