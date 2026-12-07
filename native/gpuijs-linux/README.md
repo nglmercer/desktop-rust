@@ -62,9 +62,10 @@ This demonstrates that Linux-only migration is much further along than a visual 
 - enough `direction` support for the app's RTL line-number ellipsis pattern: single-line ellipsis truncation can start at the left. Full bidirectional text layout remains outside gpui's current text engine;
 - CSS/page `zoom` for absolute lengths and inherited text measurement, plus simple tinted SVG icon masks for the app's `mask-image: url(data:image/svg+xml...)` pattern;
 - clean launcher exits when a second instance finishes after forwarding launch URLs to a running instance;
-- benchmark hooks used only by the validation harness: selector queries, platform-level clicks/drag/wheel input, modified key events and scroll/focus reporting.
+- browser-compatible modal-dialog treatment in the fixed top layer, including viewport centering when app classes such as `tooltip-host` provide their own `position` value;
+- benchmark hooks used only by the validation harness: selector queries, platform-level clicks/drag/wheel input, modified key events and scroll/focus/text/checked/disabled reporting.
 
-The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 skipped, 0 failed.
+The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 skipped, 0 failed. The Rust suite also passes: 138 passed, 0 failed.
 
 ## Remaining blockers and risks
 
@@ -78,7 +79,14 @@ The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 ski
 
 ## Run it
 
-Build desktop-rust normally so `out/vite-dist` exists, and build the Rust CLI with the embedded UI feature so `/__bundle` and static renderer assets are available. Clone gpuijs beside this repository and apply the included patch:
+Build desktop-rust so `out/vite-dist` exists, then build the Rust CLI. The CLI binary is `desktop-rs`; stale CLI artifacts can reject newer typed commit operations, so rebuild it after changing Rust sources:
+
+```sh
+pnpm vite:build
+cargo build --locked -p desktop-cli
+```
+
+Clone gpuijs beside this repository and apply the included patch:
 
 ```sh
 git clone https://github.com/Gpuijs/gpuijs ../gpuijs
@@ -125,7 +133,7 @@ For a slower, human-visible validation suitable for screen recording, use the gu
 native/gpuijs-linux/run-guided-demo.sh
 ```
 
-The script creates a disposable repository with a complex TypeScript diff, starts the backend and native harness, announces each step in the terminal, and uses real platform input to validate diff rendering/scrolling, History/Changes tabs, Create Branch submission and checkout, Preferences, panel resizing, typing, selection, copy, cut and paste. It emits machine-readable JSON and exits nonzero if a check fails, so agents can use the same command without watching the video.
+The script creates a disposable repository with a complex TypeScript diff, starts the backend and native harness, announces each step in the terminal, and uses real platform input to validate the core Linux UI workflow: diff rendering/scrolling, History/Changes tabs, centered modal geometry and focus containment for Create Branch, stash/keep-changes and Preferences, branch checkout, panel resizing, typing, selection, copy, cut and paste, automatic refresh after an external file appears, and an end-to-end commit that appears in History and clears the working-tree list. It emits machine-readable JSON and exits nonzero if a check fails, so agents can use the same command without watching the video.
 
 To record the demo automatically while it runs (cropped to the gpuijs window when `xdotool` is available, otherwise the full X11 screen):
 

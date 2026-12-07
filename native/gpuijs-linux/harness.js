@@ -322,7 +322,7 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
       mask.style.backgroundColor = 'red'
       mask.style.setProperty(
         'mask-image',
-        'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 100\'><path d=\'M0 0 L100 0 L0 100 Z\'/></svg>")'
+        "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><path d='M0 0 L100 0 L0 100 Z'/></svg>\")"
       )
       document.body.appendChild(mask)
       await sleep(700)

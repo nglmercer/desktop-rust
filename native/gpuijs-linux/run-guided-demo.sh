@@ -44,6 +44,21 @@ if ((${#missing[@]})); then
   exit 2
 fi
 
+stale=()
+if find rust/crates/core/src rust/crates/bridge/src rust/crates/cli/src -type f -newer "$desktop_rs" -print -quit 2>/dev/null | grep -q .; then
+  stale+=("desktop-rs is older than Rust sources; run: cargo build --locked -p desktop-cli")
+fi
+if find app/src app/styles -type f -newer out/vite-dist/index.html -print -quit 2>/dev/null | grep -q .; then
+  stale+=("renderer bundle is older than app sources; run: pnpm vite:build")
+fi
+if [[ -d ${GPUIJS_REPO:-$root/../gpuijs}/src ]] && find "${GPUIJS_REPO:-$root/../gpuijs}/src" "${GPUIJS_REPO:-$root/../gpuijs}/js/src" -type f -newer "$gpuijs_bin" -print -quit 2>/dev/null | grep -q .; then
+  stale+=("gpuijs binary is older than gpuijs sources; rebuild it in ${GPUIJS_REPO:-$root/../gpuijs}")
+fi
+if ((${#stale[@]})); then
+  printf '[guided-demo] warning: possibly stale build artifact:\n' >&2
+  printf '[guided-demo]   %s\n' "${stale[@]}" >&2
+fi
+
 repo=$(mktemp -d /tmp/gpuijs-guided-demo-XXXXXX)
 data_dir=$(mktemp -d /tmp/gpuijs-guided-data-XXXXXX)
 python3 - "$repo" <<'PY'

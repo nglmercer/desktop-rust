@@ -71,9 +71,50 @@ def wait_gone(bench, selector, timeout=8):
     return False
 
 
+VIEWPORT_WIDTH = int(os.environ.get('GPUIJS_GUIDED_WIDTH', '1180'))
+VIEWPORT_HEIGHT = int(os.environ.get('GPUIJS_GUIDED_HEIGHT', '760'))
+
+
+def modal_geometry(rect):
+    width = rect.get('width') or 0
+    height = rect.get('height') or 0
+    expected_x = (VIEWPORT_WIDTH - width) / 2
+    expected_y = (VIEWPORT_HEIGHT - height) / 2
+    dx = abs((rect.get('x') or 0) - expected_x)
+    dy = abs((rect.get('y') or 0) - expected_y)
+    return {
+        'x': rect.get('x'),
+        'y': rect.get('y'),
+        'width': width,
+        'height': height,
+        'expectedX': expected_x,
+        'expectedY': expected_y,
+        'centered': width > 0 and height > 0 and dx <= 8 and dy <= 8,
+    }
+
+
+def file_row_with_text(bench, text, limit=30):
+    for index in range(limit):
+        row = bench.query('.file', index)
+        if not row:
+            return None
+        if text in (row.get('text') or ''):
+            return row
+    return None
+
+
+def git_output(repo, *args):
+    if not repo:
+        return ''
+    try:
+        return subprocess.check_output(['git', '-C', repo, *args], text=True, timeout=5).strip()
+    except Exception:
+        return ''
+
+
 results = {}
 bench = Bench(sock_path)
-step_count = 8
+step_count = 10
 
 def step(number, title):
     print(f'[guided-demo {number}/{step_count}] {title}', flush=True)
@@ -118,6 +159,7 @@ results['complexDiff'] = {
     'syntaxToken': bool(token),
     'height': diff.get('height'),
     'scrollHeight': diff.get('scrollHeight'),
+    'pass': bool(token) and (diff.get('height') or 0) > 100,
 }
 
 step(2, 'wheel scrolling through the virtualized diff')
@@ -163,6 +205,7 @@ branch_name = os.environ.get('GPUIJS_GUIDED_BRANCH') or f'demo-{int(time.time())
 bench.key('n', control=True, shift=True)
 time.sleep(pace)
 dialog = wait_query(bench, '#create-branch', timeout=8)
+dialog_geometry = modal_geometry(dialog)
 focus = {'containsActive': dialog.get('containsActive'), 'active': dialog.get('active')}
 type_text(branch_name)
 time.sleep(0.9)
@@ -174,7 +217,9 @@ closed = wait_gone(bench, '#create-branch', timeout=8)
 # visible for the rest of the demo.
 time.sleep(0.8)
 stash_dialog = bench.query('#stash-changes')
+stash_geometry = modal_geometry(stash_dialog) if stash_dialog else None
 stash_handled = False
+move_choice = None
 if stash_dialog:
     move_choice = bench.query('#stash-changes input', 1)
     if move_choice:
@@ -190,21 +235,19 @@ if stash_dialog:
     stash_handled = wait_gone(bench, '#stash-changes', timeout=8)
 else:
     stash_handled = True
-current = ''
-if repo_path:
-    try:
-        current = subprocess.check_output(['git', '-C', repo_path, 'branch', '--show-current'], text=True, timeout=5).strip()
-    except Exception:
-        current = ''
+current = git_output(repo_path, 'branch', '--show-current')
+modals_centered = dialog_geometry['centered'] and (stash_geometry is None or stash_geometry['centered'])
 results['createBranch'] = {
     **focus,
     'branch': branch_name,
     'closed': closed,
+    'modalGeometry': dialog_geometry,
+    'stashModalGeometry': stash_geometry,
     'stashDialogSeen': bool(stash_dialog),
     'moveChoiceChecked': bool(move_choice and move_choice.get('checked')),
     'stashDialogHandled': stash_handled,
     'currentBranch': current,
-    'pass': bool(focus['containsActive']) and closed and stash_handled and (not repo_path or current == branch_name),
+    'pass': bool(focus['containsActive']) and closed and stash_handled and modals_centered and (not repo_path or current == branch_name),
 }
 print('[guided-demo] createBranch ' + json.dumps(results['createBranch'], sort_keys=True), flush=True)
 
@@ -212,9 +255,17 @@ step(5, 'Preferences accelerator and dialog dismissal')
 bench.key(',', control=True)
 time.sleep(pace)
 preferences = wait_query(bench, '#preferences', timeout=8)
+preferences_geometry = modal_geometry(preferences)
 bench.key('Escape')
 time.sleep(pace)
-results['preferences'] = {'opened': True, 'containsActive': preferences.get('containsActive'), 'escapeClosed': wait_gone(bench, '#preferences', timeout=5)}
+escape_closed = wait_gone(bench, '#preferences', timeout=5)
+results['preferences'] = {
+    'opened': True,
+    'containsActive': preferences.get('containsActive'),
+    'modalGeometry': preferences_geometry,
+    'escapeClosed': escape_closed,
+    'pass': bool(preferences.get('containsActive')) and preferences_geometry['centered'] and escape_closed,
+}
 
 step(6, 'pointer drag on a resizable panel')
 panel = bench.query('.resizable-component')
@@ -257,15 +308,96 @@ time.sleep(0.2)
 bench.key('Backspace')
 time.sleep(0.4)
 
-step(8, 'final validation summary')
+step(8, 'automatic refresh after an external filesystem change')
+external_name = 'external-refresh.ts'
+external_row = None
+if repo_path:
+    with open(os.path.join(repo_path, external_name), 'w', encoding='utf-8') as external_file:
+        external_file.write('export const externalRefresh = "visible without restarting"\n')
+    for _ in range(32):
+        external_row = file_row_with_text(bench, external_name)
+        if external_row:
+            break
+        time.sleep(0.5)
+if external_row:
+    bench.click_rect(external_row)
+    time.sleep(pace)
+    refresh_diff_visible = bool(bench.query('.diff-container'))
+else:
+    refresh_diff_visible = False
+results['externalRefresh'] = {
+    'file': external_name,
+    'fileAppeared': bool(external_row),
+    'diffRendered': refresh_diff_visible,
+    'pass': bool(external_row) and refresh_diff_visible,
+}
+
+step(9, 'end-to-end commit through the native form and History update')
+before_count_text = git_output(repo_path, 'rev-list', '--count', 'HEAD')
+try:
+    before_count = int(before_count_text)
+except ValueError:
+    before_count = 0
+summary = 'Guided demo commit'
+field = wait_query(bench, '.summary-field input', timeout=8)
+bench.click_rect(field)
+time.sleep(0.3)
+type_text(summary, delay=0.045)
+time.sleep(0.8)
+summary_value = (bench.query('.summary-field input') or {}).get('value')
+commit_button = None
+for _ in range(16):
+    candidate = bench.query('.commit-button')
+    if candidate and not candidate.get('disabled'):
+        commit_button = candidate
+        break
+    time.sleep(0.25)
+if commit_button:
+    bench.click_rect(commit_button)
+after_count = before_count
+for _ in range(30):
+    time.sleep(0.5)
+    try:
+        after_count = int(git_output(repo_path, 'rev-list', '--count', 'HEAD') or before_count)
+    except ValueError:
+        after_count = before_count
+    if after_count > before_count:
+        break
+commit_created = after_count > before_count
+error_dialog = bench.query('dialog') if not commit_created else None
+error_text = ((error_dialog or {}).get('text') or '')[:240]
+history_shows_commit = False
+if commit_created:
+    history = bench.query('#history-tab')
+    if history:
+        bench.click_rect(history)
+        time.sleep(pace)
+        first_commit = bench.query('.commit')
+        history_shows_commit = summary in ((first_commit or {}).get('text') or '')
+        changes = bench.query('#changes-tab')
+        if changes:
+            bench.click_rect(changes)
+            time.sleep(0.5)
+clean_rows = not bench.query('.file')
+results['commitFlow'] = {
+    'summary': summary,
+    'summaryValue': summary_value,
+    'commitButton': bool(commit_button),
+    'commitButtonDisabled': (commit_button or {}).get('disabled'),
+    'beforeCount': before_count,
+    'afterCount': after_count,
+    'commitCreated': commit_created,
+    'errorDialog': error_text,
+    'historyShowsCommit': history_shows_commit,
+    'workingTreeRowsCleared': clean_rows,
+    'pass': commit_created and history_shows_commit and clean_rows,
+}
+
+step(10, 'final validation summary')
 failed = []
 for name, value in results.items():
-    if isinstance(value, dict) and value.get('pass') is False:
+    if not isinstance(value, dict) or value.get('pass') is not True:
         failed.append(name)
-if not results['complexDiff'].get('syntaxToken'):
-    failed.append('complexDiff.syntaxToken')
-if results['preferences'].get('escapeClosed') is not True:
-    failed.append('preferences.escapeClosed')
 
 print('[guided-demo] ' + json.dumps(results, sort_keys=True), flush=True)
 if failed:
