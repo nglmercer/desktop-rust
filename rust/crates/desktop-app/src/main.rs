@@ -58,6 +58,17 @@ use crate::bridge::{Bridge, INIT_SCRIPT, js_literal};
 use crate::host::{AppEvent, TaoHost, WindowInfo};
 
 const APP_URL: &str = "desktop://localhost/index.html";
+const WINDOW_ICON: &[u8] = include_bytes!("../../../../app/static/linux/icon-logo.png");
+
+fn window_icon() -> Result<tao::window::Icon, Box<dyn std::error::Error>> {
+    let image = image::load_from_memory(WINDOW_ICON)?.into_rgba8();
+    let (width, height) = image.dimensions();
+    Ok(tao::window::Icon::from_rgba(
+        image.into_raw(),
+        width,
+        height,
+    )?)
+}
 
 // Only injected for --smoke-test. Wait for the real React application and
 // round-trip both shell and backend requests through the native IPC bridge.
@@ -313,6 +324,7 @@ fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     let window = WindowBuilder::new()
         .with_title("GitHub Desktop (Rust)")
+        .with_window_icon(Some(window_icon()?))
         .with_inner_size(tao::dpi::LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(880.0, 600.0))
         .with_visible(true)

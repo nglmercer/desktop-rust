@@ -726,7 +726,9 @@ export class AppStoreOperations01 extends AppStoreState {
     this.resizableWidths.updatePullRequestConstraints()
   }
 
-  protected async lookupSelectedExternalEditor(): Promise<string | null> {
+  protected async lookupSelectedExternalEditor(
+    persistDefault: boolean = true
+  ): Promise<string | null> {
     const editors = (await getAvailableEditors()).map(found => found.editor)
 
     const value = localStorage.getItem(externalEditorKey)
@@ -738,7 +740,9 @@ export class AppStoreOperations01 extends AppStoreState {
     if (editors.length) {
       const value = editors[0]
       // store this value to avoid the lookup next time
-      localStorage.setItem(externalEditorKey, value)
+      if (persistDefault) {
+        localStorage.setItem(externalEditorKey, value)
+      }
       return value
     }
 

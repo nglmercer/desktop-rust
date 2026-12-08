@@ -91,6 +91,7 @@ import {
   shellKey,
   pullRequestSuggestedNextActionKey,
   useCustomEditorKey,
+  externalEditorKey,
   customEditorKey,
   copilotAppPathKey,
   useCustomShellKey,
@@ -128,10 +129,11 @@ export class AppStoreOperations14 extends AppStoreOperations13 {
   }
 
   public async loadInitialState() {
-    const accounts = await this.accountsStore.getAll()
-    await this.repositoriesStore.migrateAccountAssignments(
-      await this.accountsStore.getPersistedIdentities()
-    )
+    const [accounts, persistedIdentities] = await Promise.all([
+      this.accountsStore.getAll(),
+      this.accountsStore.getPersistedIdentities(),
+    ])
+    await this.repositoriesStore.migrateAccountAssignments(persistedIdentities)
     const repositories = await this.repositoriesStore.getAll()
 
     log.info(
@@ -229,10 +231,6 @@ export class AppStoreOperations14 extends AppStoreOperations13 {
     this.uncommittedChangesStrategy =
       getEnum(uncommittedChangesStrategyKey, UncommittedChangesStrategy) ??
       defaultUncommittedChangesStrategy
-
-    this.updateSelectedExternalEditor(
-      await this.lookupSelectedExternalEditor()
-    ).catch(e => log.error('Failed resolving current editor at startup', e))
 
     const shellValue = localStorage.getItem(shellKey)
     this.selectedShell = shellValue ? parseShell(shellValue) : DefaultShell
@@ -353,6 +351,25 @@ export class AppStoreOperations14 extends AppStoreOperations13 {
     this.copilotByok.initialize()
 
     this.emitUpdateNow()
+
+    // Editor discovery can require filesystem and desktop-entry inspection.
+    // It is not needed to paint the first frame, so resolve it after the
+    // initial state has been emitted. If the user changes the setting before
+    // discovery completes, keep their explicit choice.
+    const startupExternalEditor = localStorage.getItem(externalEditorKey)
+    void this.lookupSelectedExternalEditor(false)
+      .then(editor => {
+        if (localStorage.getItem(externalEditorKey) !== startupExternalEditor) {
+          return
+        }
+
+        if (editor !== null && editor !== startupExternalEditor) {
+          localStorage.setItem(externalEditorKey, editor)
+        }
+
+        return this.updateSelectedExternalEditor(editor)
+      })
+      .catch(e => log.error('Failed resolving current editor at startup', e))
 
     this.accountsStore.refresh()
 

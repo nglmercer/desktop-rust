@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
@@ -44,30 +45,40 @@ function main(): void {
   const exec = desktopString(
     executable.replace(/["`$\\]/g, '\\$&').replaceAll('%', '%%')
   )
-  const icon = path.resolve(
-    path.dirname(executable),
-    '../ui/static/logo-64x64@2x.png'
-  )
-  const entry = [
-    '[Desktop Entry]',
-    'Type=Application',
-    'Name=GitHub Desktop (Rust)',
-    `Exec="${exec}"`,
-    ...(existsSync(icon) ? [`Icon=${desktopString(icon)}`] : []),
-    'Terminal=false',
-    'Categories=Development;RevisionControl;',
-    '',
-  ].join('\n')
+  const entryForIcon = (iconFile: string) => {
+    const icon = path.resolve(path.dirname(executable), iconFile)
+    return [
+      '[Desktop Entry]',
+      'Type=Application',
+      'Name=GitHub Desktop (Rust)',
+      `Exec="${exec}"`,
+      ...(existsSync(icon) ? [`Icon=${desktopString(icon)}`] : []),
+      'Terminal=false',
+      'Categories=Development;RevisionControl;',
+      '',
+    ].join('\n')
+  }
+  const entry = entryForIcon('../ui/static/icon-logo.png')
+  const legacyEntry = entryForIcon('../ui/static/logo-64x64@2x.png')
   mkdirSync(applications, { recursive: true })
   try {
     writeFileSync(launcher, entry, { flag: 'wx' })
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST'))
       throw error
-    if (
-      !lstatSync(launcher).isFile() ||
-      readFileSync(launcher, 'utf8') !== entry
-    ) {
+
+    const current = lstatSync(launcher).isFile()
+      ? readFileSync(launcher, 'utf8')
+      : null
+    if (current === entry) {
+      // Already installed.
+    } else if (current === legacyEntry) {
+      // Replace only the exact launcher written by the previous version of
+      // this installer. Rename avoids following a link at the destination.
+      const temporary = `${launcher}.tmp-${process.pid}`
+      writeFileSync(temporary, entry, { flag: 'wx' })
+      renameSync(temporary, launcher)
+    } else {
       throw new Error(`Refusing to replace existing launcher: ${launcher}`)
     }
   }
