@@ -124,6 +124,11 @@ export class RemoteBackend {
           readonly url: string
         }
       | { readonly type: 'remove'; readonly name: string }
+      | {
+          readonly type: 'ensure_branch_fetch'
+          readonly name: string
+          readonly branch: string
+        }
   ): Promise<'updated' | 'unsupported'> {
     const params = { path: repositoryPath, action }
     if (

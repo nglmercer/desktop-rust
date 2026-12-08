@@ -82,6 +82,50 @@ describe('git/push', () => {
     assert.equal(upstream.stdout.trim(), 'origin/new-branch')
   })
 
+  it('repairs a narrow fetch refspec before publishing a branch', async t => {
+    const repo = await setupEmptyRepository(t)
+    await makeCommit(repo, {
+      entries: [{ path: 'README.md', contents: 'initial' }],
+      commitMessage: 'initial commit',
+    })
+
+    const barePath = await createBareUpstream(t, repo)
+    await exec(['remote', 'add', 'origin', barePath], repo.path)
+    const narrowed = await exec(
+      [
+        'config',
+        '--replace-all',
+        'remote.origin.fetch',
+        '+refs/heads/fixture:refs/remotes/origin/fixture',
+      ],
+      repo.path
+    )
+    assert.equal(narrowed.exitCode, 0, narrowed.stderr)
+    await makeCommit(repo, {
+      entries: [{ path: 'published.txt', contents: 'published' }],
+      commitMessage: 'publish commit',
+    })
+
+    const remote: IRemote = { name: 'origin', url: barePath }
+    await push(repo, remote, 'master', null, null)
+
+    const upstream = await exec(
+      ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'],
+      repo.path
+    )
+    assert.equal(upstream.stdout.trim(), 'origin/master')
+    const mappings = await exec(
+      ['config', '--get-all', 'remote.origin.fetch'],
+      repo.path
+    )
+    assert.equal(
+      mappings.stdout,
+      '+refs/heads/fixture:refs/remotes/origin/fixture\n+refs/heads/master:refs/remotes/origin/master\n'
+    )
+    const published = await exec(['rev-parse', '--verify', 'master'], barePath)
+    assert.equal(published.exitCode, 0, published.stderr)
+  })
+
   it('pushes with force-with-lease', async t => {
     const repo = await setupEmptyRepository(t)
     await makeCommit(repo, {

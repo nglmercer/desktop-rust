@@ -494,6 +494,10 @@ impl Repository {
         if self.push_requires_legacy_hooks(request).await? {
             return Ok(json!({"kind":"unsupported_hooks"}));
         }
+        if request.assisted.is_none() && request.remote_branch.is_none() {
+            self.ensure_branch_fetch_mapping(&request.remote, &request.local_branch)
+                .await?;
+        }
         let (basis, destinations) = self.renderer_push_review(request).await?;
         Ok(json!({"request":request, "destinations":destinations, "basis":basis}))
     }

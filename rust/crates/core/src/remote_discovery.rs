@@ -16,12 +16,16 @@ impl Repository {
         if !action.is_supported() {
             return Ok(json!({"kind":"unsupported"}));
         }
+        if let ManagedRemoteAction::EnsureBranchFetch { name, branch } = &action {
+            return self.ensure_branch_fetch_mapping(name, branch).await;
+        }
         let command = match &action {
             ManagedRemoteAction::Add { name, url } => args(&["remote", "add", "--", name, url]),
             ManagedRemoteAction::SetUrl { name, url } => {
                 args(&["remote", "set-url", "--", name, url])
             }
             ManagedRemoteAction::Remove { name } => args(&["remote", "remove", "--", name]),
+            ManagedRemoteAction::EnsureBranchFetch { .. } => unreachable!(),
         };
         let output = process::run_remote(&self.path, &command).await?;
         if output.code != 0
@@ -31,6 +35,158 @@ impl Repository {
         }
         Ok(json!({"kind":"updated"}))
     }
+
+    /// Ensure a branch published to this remote can resolve as a remote-tracking branch.
+    ///
+    /// `git push --set-upstream` writes only `branch.<name>.remote` and
+    /// `branch.<name>.merge`. In a repository cloned with a narrow
+    /// `--single-branch` refspec, that is not enough: Git resolves upstreams
+    /// through `remote.<remote>.fetch`, so the branch remains unpublished in
+    /// Desktop even after the network push succeeds. Add the smallest branch-
+    /// specific positive mapping when no existing positive mapping covers it.
+    pub(crate) async fn ensure_branch_fetch_mapping(
+        &self,
+        name: &str,
+        branch: &str,
+    ) -> Result<Value> {
+        anyhow::ensure!(
+            self.fetch_remote_names()
+                .await?
+                .iter()
+                .any(|remote| remote == name),
+            "Configured remote no longer exists"
+        );
+        let source = format!("refs/heads/{branch}");
+        let destination = format!("refs/remotes/{name}/{branch}");
+        let remote_probe = format!("refs/remotes/{name}/desktop-probe");
+        for reference in [&source, &destination, &remote_probe] {
+            let checked =
+                process::run_remote(&self.path, &args(&["check-ref-format", reference])).await?;
+            anyhow::ensure!(checked.code == 0, "Invalid publish tracking reference");
+        }
+        let key = format!("remote.{name}.fetch");
+        let configured = process::run_remote(
+            &self.path,
+            &args(&["config", "--null", "--get-all", "--", &key]),
+        )
+        .await?;
+        anyhow::ensure!(
+            matches!(configured.code, 0 | 1),
+            "Cannot inspect publish tracking configuration"
+        );
+        let mut refspecs = Vec::new();
+        for value in configured.stdout.split(|byte| *byte == 0) {
+            if value.is_empty() {
+                continue;
+            }
+            let value = std::str::from_utf8(value)
+                .context("Cannot inspect publish tracking configuration")?;
+            refspecs.push(value.to_owned());
+        }
+        match branch_fetch_mapping(&refspecs, &source, &destination) {
+            BranchFetchMapping::Covered => Ok(json!({"kind":"updated"})),
+            BranchFetchMapping::Missing => {
+                let desired = format!("+{source}:{destination}");
+                let output = process::run_remote(
+                    &self.path,
+                    &args(&["config", "--add", "--", &key, &desired]),
+                )
+                .await?;
+                anyhow::ensure!(
+                    output.code == 0,
+                    "Git publish tracking configuration update failed"
+                );
+                Ok(json!({"kind":"updated"}))
+            }
+            BranchFetchMapping::Conflicting => {
+                bail!(
+                    "The remote fetch refspec does not map the published branch to its standard tracking branch; inspect the repository configuration"
+                )
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BranchFetchMapping {
+    Covered,
+    Missing,
+    Conflicting,
+}
+
+fn match_refname_pattern(pattern: &str, value: &str) -> Option<String> {
+    let star = pattern.find('*')?;
+    let prefix = &pattern[..star];
+    let suffix = &pattern[star + 1..];
+    if !value.starts_with(prefix)
+        || !value.ends_with(suffix)
+        || value.len() < prefix.len() + suffix.len()
+    {
+        return None;
+    }
+    Some(value[prefix.len()..value.len() - suffix.len()].to_owned())
+}
+
+fn expand_refname_pattern(pattern: &str, replacement: &str, value: &str) -> Option<String> {
+    let captured = match_refname_pattern(pattern, value)?;
+    let star = replacement.find('*')?;
+    Some(format!(
+        "{}{}{}",
+        &replacement[..star],
+        captured,
+        &replacement[star + 1..]
+    ))
+}
+
+fn refspec_source_matches(source_pattern: &str, source: &str) -> bool {
+    if source_pattern.contains('*') {
+        match_refname_pattern(source_pattern, source).is_some()
+    } else {
+        source_pattern == source
+    }
+}
+
+fn branch_fetch_mapping(
+    refspecs: &[String],
+    source: &str,
+    expected_destination: &str,
+) -> BranchFetchMapping {
+    let mut positive = Vec::new();
+    for value in refspecs {
+        if let Some(negative) = value.strip_prefix('^') {
+            let negative = negative.strip_prefix('+').unwrap_or(negative);
+            if refspec_source_matches(negative, source) {
+                return BranchFetchMapping::Conflicting;
+            }
+            continue;
+        }
+        positive.push(value.as_str());
+    }
+
+    for value in positive {
+        let value = value.strip_prefix('+').unwrap_or(value);
+        let Some((source_pattern, destination)) = value.split_once(':') else {
+            continue;
+        };
+        if destination.is_empty() {
+            continue;
+        }
+        let mapped = if source_pattern.contains('*') {
+            expand_refname_pattern(source_pattern, destination, source)
+        } else if source_pattern == source {
+            Some(destination.to_owned())
+        } else {
+            None
+        };
+        if let Some(mapped) = mapped {
+            return if mapped == expected_destination {
+                BranchFetchMapping::Covered
+            } else {
+                BranchFetchMapping::Conflicting
+            };
+        }
+    }
+    BranchFetchMapping::Missing
 }
 
 #[derive(Clone, Deserialize)]
@@ -39,6 +195,7 @@ pub enum ManagedRemoteAction {
     Add { name: String, url: String },
     Remove { name: String },
     SetUrl { name: String, url: String },
+    EnsureBranchFetch { name: String, branch: String },
 }
 
 /// Remote mutation commands pass the name after `--`, so valid Git names such
@@ -50,11 +207,18 @@ fn validate_managed_remote_name(name: &str) -> bool {
 
 impl ManagedRemoteAction {
     pub(crate) fn is_supported(&self) -> bool {
-        let (name, url) = match self {
-            Self::Add { name, url } | Self::SetUrl { name, url } => (name, Some(url)),
-            Self::Remove { name } => (name, None),
-        };
-        validate_managed_remote_name(name) && url.is_none_or(|value| exact_remote_url(value))
+        match self {
+            Self::Add { name, url } | Self::SetUrl { name, url } => {
+                validate_managed_remote_name(name) && exact_remote_url(url)
+            }
+            Self::Remove { name } => validate_managed_remote_name(name),
+            Self::EnsureBranchFetch { name, branch } => {
+                validate_managed_remote_name(name)
+                    && !branch.is_empty()
+                    && branch.len() <= 4096
+                    && !branch.chars().any(char::is_control)
+            }
+        }
     }
 }
 
@@ -74,6 +238,11 @@ impl std::fmt::Debug for ManagedRemoteAction {
             Self::Remove { name } => formatter
                 .debug_struct("Remove")
                 .field("name", name)
+                .finish(),
+            Self::EnsureBranchFetch { name, branch } => formatter
+                .debug_struct("EnsureBranchFetch")
+                .field("name", name)
+                .field("branch", branch)
                 .finish(),
         }
     }
@@ -866,6 +1035,175 @@ mod tests {
             ])
         );
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn publish_fetch_mapping_repairs_a_narrow_single_branch_clone() {
+        let root =
+            std::env::temp_dir().join(format!("desktop-publish-refspec-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["remote", "add", "origin", "/tmp/origin"]);
+        git(&[
+            "config",
+            "--replace-all",
+            "remote.origin.fetch",
+            "+refs/heads/fixture:refs/remotes/origin/fixture",
+        ]);
+        let repository = crate::Repository::open(&root).await.unwrap();
+        assert_eq!(
+            repository
+                .execute(crate::Operation::ManageRemote {
+                    action: ManagedRemoteAction::EnsureBranchFetch {
+                        name: "origin".into(),
+                        branch: "main".into(),
+                    },
+                })
+                .await
+                .unwrap(),
+            serde_json::json!({"kind":"updated"})
+        );
+        let mappings = git(&["config", "--get-all", "remote.origin.fetch"]);
+        assert_eq!(
+            mappings,
+            "+refs/heads/fixture:refs/remotes/origin/fixture\n+refs/heads/main:refs/remotes/origin/main"
+        );
+        git(&["config", "branch.main.remote", "origin"]);
+        git(&["config", "branch.main.merge", "refs/heads/main"]);
+        git(&[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "initial",
+        ]);
+        git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        assert_eq!(
+            git(&["rev-parse", "--symbolic-full-name", "main@{upstream}",]),
+            "refs/remotes/origin/main"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn publish_fetch_mapping_preserves_standard_wildcard_and_rejects_conflicts() {
+        for (refspecs, should_add) in [
+            (vec!["+refs/heads/*:refs/remotes/origin/*"], false),
+            (vec!["+refs/heads/main:refs/remotes/origin/main"], false),
+        ] {
+            let root = std::env::temp_dir().join(format!(
+                "desktop-publish-refspec-noop-{}",
+                uuid::Uuid::new_v4()
+            ));
+            std::fs::create_dir(&root).unwrap();
+            let git = |args: &[&str]| {
+                let output = std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&root)
+                    .args(args)
+                    .output()
+                    .unwrap();
+                assert!(
+                    output.status.success(),
+                    "git {args:?}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                String::from_utf8(output.stdout).unwrap().trim().to_owned()
+            };
+            git(&["init", "-q", "-b", "main"]);
+            git(&["remote", "add", "origin", "/tmp/origin"]);
+            git(&["config", "--unset-all", "remote.origin.fetch"]);
+            for refspec in &refspecs {
+                git(&["config", "--add", "remote.origin.fetch", refspec]);
+            }
+            let repository = crate::Repository::open(&root).await.unwrap();
+            repository
+                .execute(crate::Operation::ManageRemote {
+                    action: ManagedRemoteAction::EnsureBranchFetch {
+                        name: "origin".into(),
+                        branch: "main".into(),
+                    },
+                })
+                .await
+                .unwrap();
+            assert_eq!(
+                git(&["config", "--get-all", "remote.origin.fetch"]),
+                refspecs.join("\n"),
+                "should_add={should_add}"
+            );
+            std::fs::remove_dir_all(root).unwrap();
+        }
+
+        for refspecs in [
+            vec!["+refs/heads/main:refs/remotes/custom/main"],
+            vec!["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/main"],
+        ] {
+            let root = std::env::temp_dir().join(format!(
+                "desktop-publish-refspec-conflict-{}",
+                uuid::Uuid::new_v4()
+            ));
+            std::fs::create_dir(&root).unwrap();
+            let git = |args: &[&str]| {
+                let output = std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&root)
+                    .args(args)
+                    .output()
+                    .unwrap();
+                assert!(
+                    output.status.success(),
+                    "git {args:?}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            };
+            git(&["init", "-q", "-b", "main"]);
+            git(&["remote", "add", "origin", "/tmp/origin"]);
+            git(&["config", "--unset-all", "remote.origin.fetch"]);
+            for refspec in &refspecs {
+                git(&["config", "--add", "remote.origin.fetch", refspec]);
+            }
+            let before = std::fs::read_to_string(root.join(".git/config")).unwrap();
+            let repository = crate::Repository::open(&root).await.unwrap();
+            let error = repository
+                .execute(crate::Operation::ManageRemote {
+                    action: ManagedRemoteAction::EnsureBranchFetch {
+                        name: "origin".into(),
+                        branch: "main".into(),
+                    },
+                })
+                .await
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("does not map the published branch"),
+                "{error:#}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(root.join(".git/config")).unwrap(),
+                before
+            );
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[cfg(windows)]

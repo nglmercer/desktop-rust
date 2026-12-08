@@ -44,6 +44,26 @@ export async function addRemote(
   return { url, name }
 }
 
+/**
+ * Ensure a branch being published can resolve as a remote-tracking branch.
+ *
+ * Narrow single-branch clones do not necessarily have a fetch refspec covering
+ * later published branches. Adding the smallest matching refspec is required
+ * before `--set-upstream` can produce a durable upstream in that layout.
+ */
+export async function ensureRemoteBranchFetchTracking(
+  repository: Repository,
+  name: string,
+  branch: string,
+  scope?: IRepositoryGitScope
+): Promise<void> {
+  await manageRemote(
+    repository,
+    { type: 'ensure_branch_fetch', name, branch },
+    scope
+  )
+}
+
 /** Removes an existing remote, or silently errors if it doesn't exist */
 export async function removeRemote(
   repository: Repository,
@@ -71,12 +91,20 @@ async function manageRemote(
         readonly url: string
       }
     | { readonly type: 'remove'; readonly name: string }
+    | {
+        readonly type: 'ensure_branch_fetch'
+        readonly name: string
+        readonly branch: string
+      },
+  scope?: IRepositoryGitScope
 ): Promise<void> {
   const result = await withRepositoryGitOperation(
     repository.path,
     'mutation',
     () => backend().manageRepositoryRemote(repository.path, action),
-    true
+    true,
+    undefined,
+    scope
   )
   if (result !== 'updated') {
     throw new Error(

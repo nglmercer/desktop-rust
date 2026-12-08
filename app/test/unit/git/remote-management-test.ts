@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'vitest'
 import { git } from '../../helpers/legacy-git'
 import {
   addRemote,
+  ensureRemoteBranchFetchTracking,
   removeRemote,
   setRemoteURL,
   updateRemoteHEAD,
@@ -78,6 +79,57 @@ describe('git/remote management', () => {
         )
       })
     }
+  })
+
+  describe('ensureRemoteBranchFetchTracking', () => {
+    it('adds the missing publish refspec for a narrow clone', async t => {
+      const repository = await setupEmptyRepository(t)
+      await git(
+        ['remote', 'add', '--', 'origin', '/upstream'],
+        repository.path,
+        'set up remote'
+      )
+      await git(
+        [
+          'config',
+          '--replace-all',
+          'remote.origin.fetch',
+          '+refs/heads/fixture:refs/remotes/origin/fixture',
+        ],
+        repository.path,
+        'narrow the origin fetch mapping'
+      )
+
+      await ensureRemoteBranchFetchTracking(repository, 'origin', 'main')
+
+      const result = await git(
+        ['config', '--get-all', 'remote.origin.fetch'],
+        repository.path,
+        'read origin fetch mappings'
+      )
+      assert.strictEqual(
+        result.stdout,
+        '+refs/heads/fixture:refs/remotes/origin/fixture\n+refs/heads/main:refs/remotes/origin/main\n'
+      )
+    })
+
+    it('does not duplicate the standard wildcard refspec', async t => {
+      const repository = await setupEmptyRepository(t)
+      await git(
+        ['remote', 'add', '--', 'origin', '/upstream'],
+        repository.path,
+        'set up remote'
+      )
+
+      await ensureRemoteBranchFetchTracking(repository, 'origin', 'main')
+
+      const result = await git(
+        ['config', '--get-all', 'remote.origin.fetch'],
+        repository.path,
+        'read origin fetch mappings'
+      )
+      assert.strictEqual(result.stdout, '+refs/heads/*:refs/remotes/origin/*\n')
+    })
   })
 
   describe('setRemoteURL', () => {
