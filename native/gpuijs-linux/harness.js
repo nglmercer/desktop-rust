@@ -189,6 +189,21 @@ if (process.env.GPUIJS_DEBUG_KEYS) {
     true
   )
 }
+if (process.env.GPUIJS_DEBUG_HOVER) {
+  for (const type of ['mouseover', 'mouseout', 'mousemove']) {
+    document.addEventListener(
+      type,
+      event => {
+        const target = event.target
+        const text = `${target?.tag ?? target?.tagName ?? ''}.${target?.className ?? ''}`
+        if (type !== 'mousemove' || text.includes('menu')) {
+          console.log('[harness]', type, text)
+        }
+      },
+      true
+    )
+  }
+}
 if (process.env.GPUIJS_DEBUG_EVENTS) {
   for (const type of ['input', 'change']) {
     document.addEventListener(
@@ -208,6 +223,8 @@ if (process.env.GPUIJS_DEBUG_EVENTS) {
   }
 }
 
+document.documentElement.classList?.add('gpuijs-native')
+document.body?.classList?.add('gpuijs-native')
 const container = document.createElement('div')
 container.id = 'desktop-app-container'
 document.body.appendChild(container)

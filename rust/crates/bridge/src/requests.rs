@@ -125,6 +125,19 @@ pub(super) enum ManagementOperation {
     UpdatePreferences {
         preferences: desktop_core::PreferencesPatch,
     },
+    KeychainGet {
+        service: String,
+        account: String,
+    },
+    KeychainSet {
+        service: String,
+        account: String,
+        password: String,
+    },
+    KeychainDelete {
+        service: String,
+        account: String,
+    },
     ListRepositories,
     ListCloneRecoveries {
         #[serde(default)]

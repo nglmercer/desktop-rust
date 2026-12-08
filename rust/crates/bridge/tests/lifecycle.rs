@@ -232,3 +232,91 @@ async fn unauthenticated_connections_are_bounded_and_shutdown_drains_them() {
         std::fs::remove_dir_all(directory).unwrap();
     }
 }
+
+#[test]
+fn websocket_keychain_round_trip_uses_the_registry_scoped_secret_store() {
+    // Mirror the CLI server's large worker stack: websocket operations poll the
+    // intentionally large typed application future.
+    let worker = std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(websocket_keychain_round_trip_inner())
+        })
+        .unwrap();
+    worker.join().unwrap()
+}
+
+async fn websocket_keychain_round_trip_inner() {
+    let directory = std::env::temp_dir().join(format!("desktop-keychain-{}", uuid::Uuid::new_v4()));
+    let server = start(None, Registry::new(directory.join("registry.json")), 0)
+        .await
+        .unwrap();
+    let url = server.session_url();
+    let (http_url, token) = url.split_once("/#token=").unwrap();
+    let address = http_url.strip_prefix("http://").unwrap().to_owned();
+    let mut request = format!("ws://{address}/ws").into_client_request().unwrap();
+    request
+        .headers_mut()
+        .insert("Origin", http_url.parse().unwrap());
+    let (mut socket, _) = connect_async(request).await.unwrap();
+    socket
+        .send(Message::text(
+            serde_json::json!({"token":token}).to_string(),
+        ))
+        .await
+        .unwrap();
+    let _ready = socket.next().await.unwrap().unwrap();
+
+    let service = format!("desktop-bridge-test-{}", uuid::Uuid::new_v4());
+    let secret = format!("synthetic-secret-{}", uuid::Uuid::new_v4());
+    let call = |id: u64, method: &str, extra: serde_json::Value| {
+        let mut payload = serde_json::json!({"id": id, "method": method});
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        payload.to_string()
+    };
+    macro_rules! reply {
+        ($text:expr) => {{
+            socket.send(Message::text($text)).await.unwrap();
+            let response = socket.next().await.unwrap().unwrap().into_text().unwrap();
+            serde_json::from_str::<serde_json::Value>(&response).unwrap()
+        }};
+    }
+
+    let set = reply!(call(
+        1,
+        "keychain_set",
+        serde_json::json!({"service":service,"account":"alice","password":secret}),
+    ));
+    assert_eq!(set, serde_json::json!({"id":1,"result":null}));
+    let get = reply!(call(
+        2,
+        "keychain_get",
+        serde_json::json!({"service":service,"account":"alice"}),
+    ));
+    assert_eq!(get["id"], 2);
+    assert_eq!(get["result"], secret);
+    let delete = reply!(call(
+        3,
+        "keychain_delete",
+        serde_json::json!({"service":service,"account":"alice"}),
+    ));
+    assert_eq!(delete, serde_json::json!({"id":3,"result":true}));
+    let missing = reply!(call(
+        4,
+        "keychain_get",
+        serde_json::json!({"service":service,"account":"alice"}),
+    ));
+    assert_eq!(missing, serde_json::json!({"id":4,"result":null}));
+
+    server.shutdown().await.unwrap();
+    if directory.exists() {
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}

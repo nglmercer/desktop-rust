@@ -324,7 +324,7 @@ export class AppMenuBar extends React.Component<
       this.focusMenuItem(item)
     }
 
-    if (this.props.appMenu.length > 1) {
+    if (this.props.appMenu.length > 1 && !this.isMenuItemOpen(item)) {
       this.props.dispatcher.setAppMenuState(m => m.withOpenedMenu(item))
     }
   }

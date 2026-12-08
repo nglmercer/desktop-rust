@@ -145,19 +145,65 @@
   }
 
   @media screen and (min-width: 1366px) {
-    zoom: 1.2;
+    body:not(.gpuijs-native) & {
+      zoom: 1.2;
+    }
   }
 
   @media screen and (min-width: 1400px) {
-    zoom: 1.3;
+    body:not(.gpuijs-native) & {
+      zoom: 1.3;
+    }
   }
 
   @media screen and (min-width: 1600px) {
-    zoom: 1.4;
+    body:not(.gpuijs-native) & {
+      zoom: 1.4;
+    }
   }
 
   @media screen and (min-width: 1800px) {
-    zoom: 1.5;
+    body:not(.gpuijs-native) & {
+      zoom: 1.5;
+    }
+  }
+}
+
+// gpuijs implements enough legacy `zoom` for window scaling, but its nested
+// percentage/flex layout is not compatible with the blank slate's responsive
+// zoom shortcuts. Keep this view at the window scale there; users can still
+// zoom the whole application through the View menu.
+.gpuijs-native #no-repositories {
+  zoom: 1;
+
+  // Give the nested flex containers definite widths. gpuijs otherwise uses
+  // the panes' intrinsic widths while resolving their percentages.
+  > section,
+  .content {
+    width: 100%;
+  }
+
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+
+  > section,
+  .content,
+  .content-pane,
+  .filter-list {
+    min-height: 0;
+  }
+
+  > section {
+    height: 100%;
+  }
+
+  .content {
+    flex: 1 1 0;
+  }
+
+  .content-pane {
+    overflow: hidden;
   }
 }
 

@@ -15,6 +15,7 @@ Environment:
   GPUIJS_SKIP_BUILD=1       skip pnpm vite:build and cargo build
   GPUIJS_BIN=/path/gpuijs   use an existing gpuijs host instead of Cargo install
   GPUIJS_DESKTOP_PORT=9418  use a fixed backend port
+  GPUIJS_REGISTER_OAUTH=0   do not register the OAuth callback forwarder
 EOF
 }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
@@ -37,6 +38,12 @@ fi
 if ! command -v bun >/dev/null 2>&1; then
   printf 'bun is required to run the gpuijs JavaScript harness\n' >&2
   exit 2
+fi
+
+if [[ ${GPUIJS_REGISTER_OAUTH:-1} != 0 ]]; then
+  if ! native/gpuijs-linux/register-oauth.sh; then
+    printf '[gpuijs] warning: OAuth callback registration failed; browser sign-in may not return here\n' >&2
+  fi
 fi
 
 gpuijs_bin=$(native/gpuijs-linux/ensure-host.sh)

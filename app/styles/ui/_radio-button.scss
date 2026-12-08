@@ -11,10 +11,15 @@
     align-items: center;
 
     & > input {
+      // Flex items are blockified in browsers. Make that explicit so the
+      // gpuijs layout/paint pipeline uses the same box positions for mixed
+      // form controls and text.
+      display: block;
       margin: 0;
     }
 
     > span {
+      display: block;
       margin: 0;
       margin-left: var(--spacing-half);
     }

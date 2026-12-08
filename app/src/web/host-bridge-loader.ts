@@ -626,6 +626,12 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
             }
             return undefined
           }
+          case 'desktop.io.keychain-get':
+            return client.request('keychain_get', args[0] ?? {})
+          case 'desktop.io.keychain-set':
+            return client.request('keychain_set', args[0] ?? {})
+          case 'desktop.io.keychain-delete':
+            return client.request('keychain_delete', args[0] ?? {})
           case 'open-external': {
             const [value] = args
             if (typeof value !== 'string') {

@@ -233,6 +233,14 @@
   }
 }
 
+// gpuijs' flex intrinsic sizing does not yet reproduce browsers' cyclic
+// percentage-width resolution for these swatches. Give the three items a
+// definite flexible basis so the percentage-width images can shrink into them.
+.gpuijs-native .theme-selector .radio-button-component {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
 #external-editor-error {
   width: 450px;
 

@@ -72,7 +72,7 @@ The gpuijs JavaScript suite passes locally after these changes: 94 passed, 2 ski
 - **IndexedDB is implemented through SQLite-backed persistent storage.** The implementation uses fake-indexeddb's specification behavior with committed transactions written through to SQLite. The whole database is hydrated into memory when opened, so very large stores still have startup/memory cost.
 - **xterm output rendering is validated in a real hook flow.** A slow failing `pre-commit` hook streams multiline/ANSI output through the native backend and the xterm DOM renderer displays it. Interactive hook decisions are now validated end-to-end, including Ignore and Continue creating the commit. desktop-rust uses xterm here as output display rather than an interactive embedded terminal, and does not enable xterm's WebGL addon, so those browser-addon paths are outside this migration's required scope.
 - **Editor validation is sufficient for the app's use.** Native input typing, selection, clipboard and undo/redo are validated in commit fields; complex diff scrolling/rendering, syntax highlighting, side-by-side mode and partial line inclusion toggles are validated. desktop-rust uses CodeMirror only as a worker-side runmode highlighter, not as an embedded editor.
-- **Native shell APIs remain incomplete**: window state/control, F11 fullscreen, page zoom and deep-link forwarding are wired in the harness; repository changes are detected through backend polling snapshots rather than inotify-level file watching. The updater is intentionally a Linux-evaluation no-op that reports `update-not-available`, not a production installer. Native confirmation/error dialogs remain incomplete. The application menu is an in-app compatibility layer rather than a native menu; file open/save pickers, folder reveal, external URLs and trash use host-native KDialog/Zenity/xdg-open/gio bridges.
+- **Native shell APIs remain incomplete**: window state/control, F11 fullscreen, page zoom, deep-link forwarding and user-local OAuth callback forwarding are wired in the harness; repository changes are detected through backend polling snapshots rather than inotify-level file watching. The updater is intentionally a Linux-evaluation no-op that reports `update-not-available`, not a production installer. Native confirmation/error dialogs remain incomplete. The application menu is an in-app compatibility layer rather than a native menu; file open/save pickers, folder reveal, external URLs and trash use host-native KDialog/Zenity/xdg-open/gio bridges.
 - **CSS gaps remain small but real**: accent-color, page zoom, the app's RTL ellipsis pattern and simple tinted SVG icon masks are covered, but `direction` is not full bidirectional layout support and mask support is not general alpha compositing or gradient masking.
 - React 16 through real ReactDOM remains an unsupported gpuijs configuration even though it now gets surprisingly far; the stacked React 19 migration removes that peer-version mismatch but still requires the Linux/DOM compatibility changes in the fork.
 - Advanced GPUI shader features (multi-stop gradients, group compositing, backdrop blur, filters) are incomplete on Linux.
@@ -90,8 +90,9 @@ That is the complete normal workflow. The launcher:
 
 1. builds the renderer and Rust backend when needed;
 2. installs the pinned Linux gpuijs host on first use with `cargo install --locked --debug --git https://github.com/nglmercer/gpuijs.git --rev a60c119cc141e899daef927b6bc63aef9ff623d2`;
-3. starts the backend on a free local port;
-4. opens the native gpuijs window.
+3. registers a user-local desktop-file handler for the OAuth callback scheme used by the current renderer build;
+4. starts the backend on a free local port;
+5. opens the native gpuijs window.
 
 No gpuijs clone, patch application, manual token extraction, backend command, or Vulkan variable is required. The pinned host embeds the gpuijs JavaScript runtime, so Cargo is the only host installation step. It uses Cargo's faster debug profile and strips the installed binary, keeping the cached host small without a long release compile. Bun must still be installed because the host runs the JavaScript harness through Bun.
 
@@ -116,7 +117,19 @@ GPUIJS_REPO=../gpuijs \
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json \
 GPUIJS_DESKTOP_PORT=9418 \
   pnpm start:gpui
+
+# Opt out of user-local OAuth callback handler registration. Browser sign-in
+# cannot return to gpuijs unless another handler forwards the callback URL.
+GPUIJS_REGISTER_OAUTH=0 pnpm start:gpui
 ```
+
+## Browser sign-in callbacks
+
+GitHub completes OAuth by opening a custom URL such as `x-github-desktop-dev-auth://oauth?...`. The desktop environment, not gpuijs itself, decides which application receives that URL. `pnpm start:gpui` therefore installs/updates `github-desktop-gpuijs.desktop` under the user-local applications directory and makes it the handler for the callback scheme used by the current build.
+
+The handler is only a small forwarder. While gpuijs is running it sends the callback URL to the harness through its user-runtime Unix socket, where the existing `url-action` flow completes sign-in. If gpuijs is not running, the forwarder delegates to the handler that was registered before gpuijs (for example the Tao/Wry shell), so installing the forwarder does not orphan callbacks for the other shell.
+
+This is user-local registration, not system-wide installation. The Tao/Wry shell may reclaim the callback scheme when it starts; starting gpuijs again registers the gpuijs forwarder again. `GPUIJS_REGISTER_OAUTH=0` disables this behavior for constrained environments, but then browser sign-in will not return to gpuijs unless another equivalent forwarder is configured.
 
 The Linux host currently uses X11. On a Wayland session it runs through Xwayland when `DISPLAY` is available, as it is on a normal desktop session.
 

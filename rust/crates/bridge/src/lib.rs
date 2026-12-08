@@ -353,6 +353,28 @@ async fn execute_repository_at_path(
     repo.execute(operation).await
 }
 
+fn validate_keychain_fields(service: &str, account: &str) -> anyhow::Result<()> {
+    for (name, value, maximum) in [("service", service, 4096), ("account", account, 1024)] {
+        anyhow::ensure!(
+            !value.is_empty() && value.len() <= maximum,
+            "Invalid keychain {name}"
+        );
+        anyhow::ensure!(
+            !value.chars().any(char::is_control),
+            "Invalid keychain {name}"
+        );
+    }
+    Ok(())
+}
+
+fn validate_keychain_secret(secret: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !secret.is_empty() && secret.len() <= 1024 * 1024 && !secret.contains('\0'),
+        "Invalid keychain secret"
+    );
+    Ok(())
+}
+
 async fn execute(
     state: &Bridge,
     operation: ApplicationOperation,
@@ -671,6 +693,37 @@ async fn execute(
             Ok(serde_json::to_value(
                 cancellation::blocking(move || store.read()).await?,
             )?)
+        }
+        ApplicationOperation::Management(KeychainGet { service, account }) => {
+            validate_keychain_fields(&service, &account)?;
+            cancellation::blocking(move || -> anyhow::Result<serde_json::Value> {
+                let store = registry.secret_store()?;
+                Ok(json!(store.get(&service, &account)?))
+            })
+            .await
+        }
+        ApplicationOperation::Management(KeychainSet {
+            service,
+            account,
+            password,
+        }) => {
+            validate_keychain_fields(&service, &account)?;
+            validate_keychain_secret(&password)?;
+            cancellation::blocking(move || -> anyhow::Result<serde_json::Value> {
+                let store = registry.secret_store()?;
+                store.set(&service, &account, &password)?;
+                Ok(serde_json::Value::Null)
+            })
+            .await
+        }
+        ApplicationOperation::Management(KeychainDelete { service, account }) => {
+            validate_keychain_fields(&service, &account)?;
+            cancellation::blocking(move || -> anyhow::Result<serde_json::Value> {
+                let store = registry.secret_store()?;
+                store.delete(&service, &account)?;
+                Ok(json!(true))
+            })
+            .await
         }
         ApplicationOperation::Management(UpdatePreferences { preferences }) => {
             let store = registry.preferences();

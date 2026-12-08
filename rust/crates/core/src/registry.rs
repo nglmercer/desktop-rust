@@ -1087,6 +1087,15 @@ impl Registry {
     pub fn preferences(&self) -> crate::PreferencesStore {
         crate::PreferencesStore::new(self.path.with_extension("preferences.json"))
     }
+
+    /// Open the secret store scoped to this registry's configuration namespace.
+    pub fn secret_store(&self) -> Result<crate::SecretStore> {
+        let directory = self
+            .path
+            .parent()
+            .context("repository registry path has no parent")?;
+        crate::SecretStore::open(&directory.join("secrets"))
+    }
 }
 
 #[cfg(unix)]
