@@ -90,7 +90,12 @@ pub fn invoke(app: &DesktopApp, state: &mut AppState, msg: &IpcMessage) -> Resul
         ch::GET_APPLE_ACTION_ON_DOUBLE_CLICK => {
             serde_json::to_value(AppleActionOnDoubleClick::Maximize)?
         }
-        ch::SHOULD_USE_DARK_COLORS => json!(platform::should_use_dark_colors()),
+        // Like Electron's `nativeTheme.shouldUseDarkColors`: an explicit Light/Dark
+        // theme source wins over the OS preference, which only applies to System.
+        ch::SHOULD_USE_DARK_COLORS => json!(platform::should_use_dark_colors_for(
+            state.preferences.theme_source,
+            platform::should_use_dark_colors(),
+        )),
         ch::GET_GUID => json!(app.storage.get_guid()?),
         ch::SAVE_GUID => {
             app.storage.save_guid(&msg.string(0)?)?;

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::error::{AppError, Result};
-use crate::models::misc::DesktopNotificationPermission;
+use crate::models::misc::{DesktopNotificationPermission, ThemeSource};
 
 // Keep asynchronous launcher reapers bounded if an application holds its
 // opener process open. A slot remains held until that process exits.
@@ -336,6 +336,21 @@ fn resolve_proxy_with(url: &str, present: impl Fn(&str) -> bool) -> String {
 }
 
 #[cfg(test)]
+mod theme_tests {
+    use super::{should_use_dark_colors_for, ThemeSource};
+
+    #[test]
+    fn explicit_theme_source_wins_over_os_preference() {
+        assert!(!should_use_dark_colors_for(ThemeSource::Light, true));
+        assert!(!should_use_dark_colors_for(ThemeSource::Light, false));
+        assert!(should_use_dark_colors_for(ThemeSource::Dark, false));
+        assert!(should_use_dark_colors_for(ThemeSource::Dark, true));
+        assert!(should_use_dark_colors_for(ThemeSource::System, true));
+        assert!(!should_use_dark_colors_for(ThemeSource::System, false));
+    }
+}
+
+#[cfg(test)]
 mod proxy_tests {
     use super::resolve_proxy_with;
 
@@ -357,7 +372,17 @@ mod proxy_tests {
     }
 }
 
-/// `nativeTheme.shouldUseDarkColors`.
+/// `nativeTheme.shouldUseDarkColors` for a theme source: an explicit Light or Dark
+/// source wins; only System follows the OS preference (`os_dark`).
+pub fn should_use_dark_colors_for(source: ThemeSource, os_dark: bool) -> bool {
+    match source {
+        ThemeSource::Light => false,
+        ThemeSource::Dark => true,
+        ThemeSource::System => os_dark,
+    }
+}
+
+/// The OS preference alone: whether the platform currently prefers dark colors.
 pub fn should_use_dark_colors() -> bool {
     if let Ok(value) = std::env::var("DESKTOP_DARK_MODE") {
         return value == "1";

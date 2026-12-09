@@ -25,6 +25,7 @@ import { withRepositoryGitOperation } from '../git/repository-operation'
 import { PopupType } from '../../models/popup'
 import { themeChangeMonitor } from '../../ui/lib/theme-change-monitor'
 import {
+  ApplicationTheme,
   getCurrentlyAppliedTheme,
   getPersistedThemeName,
   setPersistedTheme,
@@ -265,7 +266,12 @@ export class AppStoreOperations14 extends AppStoreOperations13 {
     // Make sure the persisted theme is applied
     setPersistedTheme(this.selectedTheme)
 
-    this.currentTheme = await getCurrentlyAppliedTheme()
+    // An explicit persisted Light/Dark theme is the applied one; only System needs
+    // resolving against the OS preference.
+    this.currentTheme =
+      this.selectedTheme !== ApplicationTheme.System
+        ? this.selectedTheme
+        : await getCurrentlyAppliedTheme()
 
     this.selectedTabSize = getNumber(tabSizeKey, tabSizeDefault)
 

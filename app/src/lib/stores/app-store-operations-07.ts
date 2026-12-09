@@ -546,6 +546,13 @@ export class AppStoreOperations07 extends AppStoreOperations06 {
   public _setSelectedTheme(theme: ApplicationTheme) {
     setPersistedTheme(theme)
     this.selectedTheme = theme
+    // An explicit Light/Dark choice is the applied theme right away; don't wait for
+    // the native theme round trip (which shells without a nativeTheme equivalent
+    // may answer from the OS preference alone) to catch up. System still resolves
+    // through `themeChangeMonitor`.
+    if (theme !== ApplicationTheme.System) {
+      this.currentTheme = theme
+    }
     this.emitUpdate()
 
     return Promise.resolve()
