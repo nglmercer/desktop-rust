@@ -71,13 +71,16 @@ pub(crate) fn repository_executor(
     capacity: usize,
     byte_capacity: usize,
 ) -> std::io::Result<Executor> {
-    Executor::with_stack_size(
-        "desktop-io-long",
-        workers,
-        capacity,
-        byte_capacity,
-        8 * 1024 * 1024,
-    )
+    named_repository_executor("desktop-io-long", workers, capacity, byte_capacity)
+}
+
+fn named_repository_executor(
+    name: &'static str,
+    workers: usize,
+    capacity: usize,
+    byte_capacity: usize,
+) -> std::io::Result<Executor> {
+    Executor::with_stack_size(name, workers, capacity, byte_capacity, 8 * 1024 * 1024)
 }
 
 #[derive(Debug, Deserialize)]
@@ -130,6 +133,8 @@ fn commit_progress_required() -> crate::error::AppError {
 /// * `control` takes stdin writes, stream acknowledgements and kills. Its
 ///   requests return at once, so it keeps moving while the others are busy.
 /// * `short` and `long` take host IO, split by how long the work can take.
+/// * `copilot` isolates Copilot runtime turns and assisted-commit execution
+///   from interactive repository work.
 /// * `sync` serves `invokeSync` only.
 pub struct Bridge {
     app: std::sync::Arc<DesktopApp>,
@@ -141,7 +146,34 @@ pub struct Bridge {
     control: Executor,
     short: Executor,
     long: Executor,
+    copilot: Executor,
     sync: Executor,
+}
+
+/// Copilot runtime turns and assisted-commit execution can wait for minutes
+/// (or for commit hooks). Keep them out of the interactive repository lane so
+/// they cannot starve manual commits and status reads in unrelated repositories.
+fn is_copilot_backend_request(channel: &str, args: &[Value]) -> bool {
+    if channel == "desktop.backend.copilot" {
+        return true;
+    }
+    if channel == "desktop.backend.read" {
+        return args
+            .first()
+            .and_then(|value| value.get("method"))
+            .and_then(Value::as_str)
+            == Some("assisted_commit_create");
+    }
+    if channel != "desktop.backend.git_info" {
+        return false;
+    }
+    matches!(
+        args.first()
+            .and_then(|value| value.get("operation"))
+            .and_then(|operation| operation.get("type"))
+            .and_then(Value::as_str),
+        Some("copilot_probe" | "copilot_list_models" | "copilot_quota_snapshots")
+    )
 }
 
 impl Bridge {
@@ -168,6 +200,12 @@ impl Bridge {
             limits.queued_requests,
             limits.queued_bytes,
         )?;
+        let copilot = named_repository_executor(
+            "desktop-copilot",
+            limits.copilot_workers,
+            limits.queued_requests,
+            limits.queued_bytes,
+        )?;
         let sync = Executor::new("desktop-io-sync", 1, SYNC_CAPACITY, SYNC_BYTES)?;
         let registry =
             desktop_backend::Registry::new(app.paths.user_data.join("repositories.json"));
@@ -184,6 +222,7 @@ impl Bridge {
             control,
             short,
             long,
+            copilot,
             sync,
         }))
     }
@@ -193,12 +232,16 @@ impl Bridge {
     }
 
     /// The executor that serves `channel`.
-    fn executor_for(&self, channel: &str) -> &Executor {
+    fn executor_for(&self, channel: &str, args: &[Value]) -> &Executor {
         if matches!(
             channel,
             "desktop.backend.read" | "desktop.backend.copilot" | "desktop.backend.git_info"
         ) {
-            return &self.long;
+            return if is_copilot_backend_request(channel, args) {
+                &self.copilot
+            } else {
+                &self.long
+            };
         }
         if !crate::io::handles(channel) {
             return &self.state;
@@ -218,6 +261,7 @@ impl Bridge {
             &self.control,
             &self.short,
             &self.long,
+            &self.copilot,
             &self.sync,
         ] {
             executor.stop_admission();
@@ -236,6 +280,7 @@ impl Bridge {
             &self.control,
             &self.short,
             &self.long,
+            &self.copilot,
             &self.sync,
         ] {
             executor.close();
@@ -252,6 +297,7 @@ impl Bridge {
             &self.control,
             &self.short,
             &self.long,
+            &self.copilot,
             &self.sync,
         ]
         .into_iter()
@@ -274,7 +320,7 @@ impl Bridge {
     }
 
     fn admit_rpc(&self, id: u64, channel: String, args: Vec<Value>, progress: bool, bytes: usize) {
-        let lane = self.executor_for(&channel);
+        let lane = self.executor_for(&channel, &args);
         let proxy = self.proxy_handle();
         if requires_commit_progress(&channel, &args) && !progress {
             let _ = proxy.send_event(AppEvent::RpcResult {
@@ -360,7 +406,7 @@ impl Bridge {
             }
             return;
         }
-        let lane = self.executor_for(&channel);
+        let lane = self.executor_for(&channel, &args);
         let proxy = self.proxy_handle();
         let app = self.app.clone();
         let outcome_channel = channel.clone();
@@ -418,6 +464,7 @@ impl Bridge {
                 "control": lane_json(self.control.stats()),
                 "short": lane_json(self.short.stats()),
                 "long": lane_json(self.long.stats()),
+                "copilot": lane_json(self.copilot.stats()),
                 "sync": lane_json(self.sync.stats()),
             },
             "io": crate::io::diagnostics(&self.app),
@@ -524,7 +571,7 @@ impl Bridge {
             let lane = if sync {
                 &self.sync
             } else {
-                self.executor_for(&channel)
+                self.executor_for(&channel, &message.args)
             };
             let app = self.app.clone();
             let backend = self.backend.clone();
@@ -944,6 +991,45 @@ pub fn js_literal(value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copilot_lane_includes_runtime_turns_and_assisted_commit_execution() {
+        assert!(is_copilot_backend_request(
+            "desktop.backend.copilot",
+            &[
+                json!({"repository_path":"/repo","operation":{"method":"copilot_generate_commit_message"}})
+            ]
+        ));
+        for operation in [
+            "copilot_probe",
+            "copilot_list_models",
+            "copilot_quota_snapshots",
+        ] {
+            assert!(is_copilot_backend_request(
+                "desktop.backend.git_info",
+                &[json!({"operation":{"type":operation}})]
+            ));
+        }
+        assert!(is_copilot_backend_request(
+            "desktop.backend.read",
+            &[json!({"repository_path":"/repo","method":"assisted_commit_create"})]
+        ));
+
+        assert!(!is_copilot_backend_request(
+            "desktop.backend.git_info",
+            &[
+                json!({"operation":{"type":"commit_checkpoint","operation":{"method":"publish_selected_commit"}}})
+            ]
+        ));
+        assert!(!is_copilot_backend_request(
+            "desktop.backend.read",
+            &[json!({"repository_path":"/repo","method":"status"})]
+        ));
+        assert!(!is_copilot_backend_request(
+            "desktop.backend.read",
+            &[json!({"repository_path":"/repo","method":"assisted_commit_validate_messages"})]
+        ));
+    }
 
     #[test]
     fn commit_progress_gate_recognizes_only_publish_requests() {

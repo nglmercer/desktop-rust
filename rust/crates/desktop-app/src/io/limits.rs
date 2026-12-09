@@ -49,6 +49,8 @@ pub struct Limits {
     pub short_workers: usize,
     /// Workers for long operations (git, HTTP, hashing, recursive work).
     pub long_workers: usize,
+    /// Workers reserved for Copilot runtime turns and assisted-commit execution.
+    pub copilot_workers: usize,
     /// Persistent interactive processes alive at the same time.
     pub process_slots: usize,
     /// Normal requests waiting in one executor queue.
@@ -81,6 +83,7 @@ impl Limits {
                 profile,
                 short_workers: cpus.clamp(1, 4),
                 long_workers: 2,
+                copilot_workers: 1,
                 process_slots: 2,
                 queued_requests: 64,
                 queued_bytes: 8 * MIB,
@@ -96,6 +99,7 @@ impl Limits {
                 profile,
                 short_workers: cpus.clamp(1, 2),
                 long_workers: 1,
+                copilot_workers: 1,
                 process_slots: 1,
                 queued_requests: 32,
                 queued_bytes: 4 * MIB,
