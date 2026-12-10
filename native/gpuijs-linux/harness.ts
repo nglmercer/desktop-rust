@@ -9,15 +9,37 @@ import {
 } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isRecord } from '../../app/src/lib/is-record'
+import { createFrameTrace } from './frame-trace'
+import { loadGpuijsWindow, type IGpuijsWindow } from './runtime'
+import { isAppUrl, isDesktopShim, parseAppUrls } from './validation'
 
-const root = path.resolve(
-  path.dirname(new URL(import.meta.url).pathname),
-  '../..'
-)
+declare global {
+  var __GPUIJS_PENDING_URLS__: string[]
+  var __GPUIJS_URL_EVENTS__: EventEmitter
+  var __GPUIJS_NATIVE__: boolean
+  var __GPUIJS_DEBUG_MENU__: boolean
+  var __GPUIJS_PATHS__: Record<string, string>
+  var __GPUIJS_WINDOW__: IGpuijsWindow
+}
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const dist = path.join(root, 'out/vite-dist')
-const gpuijsRepo = process.env.GPUIJS_REPO ?? path.resolve(root, '../gpuijs')
-const moduleAt = (...parts) => pathToFileURL(path.join(...parts)).href
+const profile = createFrameTrace(process.env.GPUIJS_PROFILE_SESSION)
+const frameTraceMs = Number(process.env.GPUIJS_FRAME_TRACE_MS ?? '10000')
+if (
+  process.env.GPUIJS_PROFILE_SESSION &&
+  (!Number.isInteger(frameTraceMs) ||
+    frameTraceMs < 0 ||
+    frameTraceMs > 120_000)
+) {
+  throw new Error('GPUIJS_FRAME_TRACE_MS must be an integer from 0 to 120000')
+}
+profile.mark('harness-start')
+const moduleAt = (...parts: string[]) => pathToFileURL(path.join(...parts)).href
+const debugFields = (value: unknown): Readonly<Record<string, unknown>> =>
+  isRecord(value) ? value : {}
 const html = readFileSync(path.join(dist, 'index.html'), 'utf8')
 const entry = html.match(/<script[^>]+src="\.\/(assets\/[^"]+\.js)"/)?.[1]
 const css = html.match(/<link[^>]+href="\.\/(assets\/[^"]+\.css)"/)?.[1]
@@ -32,11 +54,10 @@ process.env.GPUIJS_DATA_DIR ??= path.join(
   '.local/share/gpuijs-desktop'
 )
 
-const appUrlSchemes = ['x-github-desktop-auth:', 'x-github-desktop-dev-auth:']
 const initialUrls = [
   ...(process.env.GPUIJS_APP_URL ? [process.env.GPUIJS_APP_URL] : []),
   ...(process.argv ?? []).slice(2),
-].filter(value => appUrlSchemes.some(scheme => value.startsWith(scheme)))
+].filter(isAppUrl)
 const runtimeDir = process.env.XDG_RUNTIME_DIR ?? '/tmp'
 const uid = process.getuid?.() ?? 'user'
 const urlSocket = path.join(runtimeDir, `gpuijs-desktop-${uid}.sock`)
@@ -46,10 +67,10 @@ globalThis.__GPUIJS_URL_EVENTS__ = urlEvents
 
 const forwardIfRunning = async () => {
   if (!existsSync(urlSocket)) return false
-  return new Promise(resolve => {
+  return new Promise<boolean>(resolve => {
     let connected = false
     let finished = false
-    const finish = forwarded => {
+    const finish = (forwarded: boolean) => {
       if (!finished) {
         finished = true
         resolve(forwarded)
@@ -95,10 +116,10 @@ const urlServer = net.createServer(socket => {
       return
     }
     try {
-      const urls = JSON.parse(text)
+      const urls = parseAppUrls(text)
       socket.end('ok')
-      if (Array.isArray(urls)) {
-        for (const url of urls) urlEvents.emit('url', url)
+      for (const url of urls) {
+        urlEvents.emit('url', url)
       }
     } catch {
       // A large payload can arrive in more than one chunk.
@@ -112,16 +133,19 @@ process.once('exit', () => {
     unlinkSync(urlSocket)
   } catch {}
 })
-let Window
-if (!process.env.GPUIJS_REPO && process.env.GPUIJS_EMBEDDED_BUNDLE) {
-  Window = (await import(moduleAt(process.env.GPUIJS_EMBEDDED_BUNDLE))).Window
-} else {
-  await import(moduleAt(gpuijsRepo, 'js/src/env.js'))
-  Window = (await import(moduleAt(gpuijsRepo, 'js/src/index.js'))).Window
-}
+const { createWindow, measureElements } = await loadGpuijsWindow({
+  checkout: process.env.GPUIJS_REPO,
+  embeddedBundle: process.env.GPUIJS_EMBEDDED_BUNDLE,
+  defaultCheckout: path.resolve(root, '../gpuijs'),
+})
+profile.mark('runtime-loaded')
 if (process.env.GPUIJS_DEBUG_LISTENERS) {
   const add = document.addEventListener.bind(document)
-  document.addEventListener = (type, listener, options) => {
+  document.addEventListener = (
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | AddEventListenerOptions
+  ) => {
     console.log('[harness] document listener', type, options)
     return add(type, listener, options)
   }
@@ -131,6 +155,7 @@ location.href = `http://127.0.0.1:${desktopPort}/#token=${process.env.GPUIJS_DES
 const home = process.env.HOME ?? '/tmp'
 const documents = path.join(home, 'Documents')
 globalThis.__GPUIJS_NATIVE__ = true
+Reflect.set(globalThis, '__GPUIJS_MEASURE_ELEMENTS__', measureElements)
 globalThis.__GPUIJS_DEBUG_MENU__ = Boolean(process.env.GPUIJS_DEBUG_MENU)
 globalThis.__GPUIJS_PATHS__ = {
   home,
@@ -159,11 +184,14 @@ if (process.env.GPUIJS_HOOK_TEST && process.env.GPUIJS_AUTOPILOT_REPO) {
   )
 }
 
-globalThis.__GPUIJS_WINDOW__ = new Window({
+globalThis.__GPUIJS_WINDOW__ = createWindow({
   width: 1180,
   height: 760,
   title: 'GitHub Desktop (gpuijs native)',
 })
+
+profile.mark('window-created')
+profile.sample(frameTraceMs)
 
 process.on('uncaughtException', error =>
   console.error('[harness] uncaught', error)
@@ -174,7 +202,8 @@ process.on('unhandledRejection', error =>
 if (process.env.GPUIJS_DEBUG_KEYS) {
   document.addEventListener(
     'keydown',
-    event =>
+    event => {
+      const target = debugFields(event.target)
       console.log(
         '[harness] keydown',
         JSON.stringify({
@@ -183,9 +212,10 @@ if (process.env.GPUIJS_DEBUG_KEYS) {
           shift: event.shiftKey,
           alt: event.altKey,
           meta: event.metaKey,
-          target: event.target?.tag ?? event.target?.tagName,
+          target: target.tag ?? target.tagName,
         })
-      ),
+      )
+    },
     true
   )
 }
@@ -194,8 +224,8 @@ if (process.env.GPUIJS_DEBUG_HOVER) {
     document.addEventListener(
       type,
       event => {
-        const target = event.target
-        const text = `${target?.tag ?? target?.tagName ?? ''}.${target?.className ?? ''}`
+        const target = debugFields(event.target)
+        const text = `${target.tag ?? target.tagName ?? ''}.${target.className ?? ''}`
         if (type !== 'mousemove' || text.includes('menu')) {
           console.log('[harness]', type, text)
         }
@@ -208,16 +238,18 @@ if (process.env.GPUIJS_DEBUG_EVENTS) {
   for (const type of ['input', 'change']) {
     document.addEventListener(
       type,
-      event =>
+      event => {
+        const target = debugFields(event.target)
         console.log(
           '[harness]',
           type,
-          event.target?.type,
-          JSON.stringify(event.target?.value),
-          Object.keys(event.target ?? {})
-            .filter(k => k.startsWith('__react'))
-            .map(k => `${k}:${typeof event.target[k]?.onChange}`)
-        ),
+          target.type,
+          JSON.stringify(target.value),
+          Object.keys(target)
+            .filter(key => key.startsWith('__react'))
+            .map(key => `${key}:${typeof debugFields(target[key]).onChange}`)
+        )
+      },
       true
     )
   }
@@ -242,21 +274,31 @@ if (process.env.GPUIJS_CUSTOM_EDITOR) {
   )
 }
 
+profile.mark('renderer-import-start')
 await import(moduleAt(dist, entry))
+profile.mark('renderer-import-complete')
 
 if (process.env.GPUIJS_VALIDATE_SHELL) {
-  const shim = Reflect.get(window, '__desktop')
-  shim?.on('url-action', (_sender, action) =>
-    console.log('[harness] url action validation', JSON.stringify(action))
-  )
+  const shim: unknown = Reflect.get(window, '__desktop')
+  if (isDesktopShim(shim))
+    shim.on('url-action', (_sender, action) =>
+      console.log('[harness] url action validation', JSON.stringify(action))
+    )
 }
 
-if (process.env.GPUIJS_AUTOPILOT_REPO) {
-  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const all = selector => [...document.querySelectorAll(selector)]
-  const byText = (selector, text) =>
+const autopilotRepo = process.env.GPUIJS_AUTOPILOT_REPO
+if (autopilotRepo) {
+  const sleep = (ms: number) =>
+    new Promise<void>(resolve => setTimeout(resolve, ms))
+  const all = (selector: string) => [
+    ...document.querySelectorAll<HTMLElement>(selector),
+  ]
+  const byText = (selector: string, text: string) =>
     all(selector).find(el => el.textContent?.includes(text))
-  const waitFor = async (fn, label) => {
+  const waitFor = async <T>(
+    fn: () => T | null | undefined,
+    label: string
+  ): Promise<T> => {
     for (let i = 0; i < 100; i++) {
       const value = fn()
       if (value) return value
@@ -264,7 +306,7 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
     }
     throw new Error(`autopilot timed out waiting for ${label}`)
   }
-  const clickText = async (selector, text) => {
+  const clickText = async (selector: string, text: string) => {
     const el = await waitFor(
       () => byText(selector, text),
       `${selector}: ${text}`
@@ -278,21 +320,20 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
     await clickText('button', 'Add an Existing Repository')
     const input = await waitFor(
       () =>
-        all('input').find(
-          el =>
-            el.props?.placeholder === 'repository path' ||
-            el.getAttribute?.('placeholder') === 'repository path'
+        [...document.querySelectorAll('input')].find(
+          el => el.getAttribute('placeholder') === 'repository path'
         ),
       'repository path input'
     )
-    input.value = process.env.GPUIJS_AUTOPILOT_REPO
+    input.value = autopilotRepo
     input.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }))
     await sleep(250)
     await clickText('button', 'Add repository')
     console.log('[harness] autopilot repository submission complete')
     if (process.env.GPUIJS_VALIDATE_SHELL) {
-      const shim = Reflect.get(window, '__desktop')
-      if (!shim) throw new Error('desktop shim missing for shell validation')
+      const shim: unknown = Reflect.get(window, '__desktop')
+      if (!isDesktopShim(shim))
+        throw new Error('desktop shim missing for shell validation')
       const probe = document.createElement('div')
       probe.style.width = '100px'
       probe.style.height = '20px'
@@ -328,7 +369,8 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
           native: Reflect.get(window, '__GPUIJS_NATIVE__') === true,
           transport: shim.__transport,
           rootStyleShared:
-            document.documentElement.style === document.body.parentNode?.style,
+            document.documentElement.style ===
+            document.body.parentElement?.style,
         })
       )
       probe.remove()
@@ -360,7 +402,9 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
     if (process.env.GPUIJS_HOOK_TEST) {
       const summary = await waitFor(
         () =>
-          document.querySelector('.summary-field input, input.summary-field'),
+          document.querySelector<HTMLInputElement>(
+            '.summary-field input, input.summary-field'
+          ),
         'commit summary input'
       )
       await waitFor(
@@ -374,14 +418,17 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
       await sleep(1000)
       const commit = await waitFor(
         () =>
-          all('.commit-button, button').find(
-            el => el.className?.includes('commit-button') && !el.disabled
-          ),
+          [
+            ...document.querySelectorAll<HTMLButtonElement>(
+              '.commit-button, button'
+            ),
+          ].find(el => el.className?.includes('commit-button') && !el.disabled),
         'enabled commit button'
       )
       commit.click()
       const progressButton = await waitFor(
-        () => document.querySelector('.commit-progress button'),
+        () =>
+          document.querySelector<HTMLButtonElement>('.commit-progress button'),
         'commit progress terminal button'
       )
       progressButton.click()
@@ -466,6 +513,7 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
       ]) {
         const n = document.querySelector(q)
         const r = n?.getBoundingClientRect()
+        const rect = debugFields(debugFields(n).rect)
         console.log(
           '[harness] menurect',
           q,
@@ -473,12 +521,12 @@ if (process.env.GPUIJS_AUTOPILOT_REPO) {
           r?.y,
           r?.width,
           r?.height,
-          n?.rect?.width,
-          n?.rect?.height
+          rect.width,
+          rect.height
         )
       }
-      let parent = document.getElementById('app-menu-bar')?.parentNode
-      for (let i = 0; parent && i < 5; i++, parent = parent.parentNode)
+      let parent = document.getElementById('app-menu-bar')?.parentElement
+      for (let i = 0; parent && i < 5; i++, parent = parent.parentElement)
         console.log(
           '[harness] menuparent',
           i,

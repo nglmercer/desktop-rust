@@ -165,7 +165,7 @@ env \
   GPUIJS_DESKTOP_PORT="$port" \
   GPUIJS_DESKTOP_TOKEN="$token" \
   GPUIJS_BENCH_SOCKET="$bench_sock" \
-  "$gpuijs_bin" native/gpuijs-linux/harness.js >"$harness_log" 2>&1 &
+  "$gpuijs_bin" native/gpuijs-linux/harness.ts >"$harness_log" 2>&1 &
 harness_pid=$!
 
 for _ in $(seq 1 160); do

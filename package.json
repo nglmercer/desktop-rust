@@ -9,7 +9,7 @@
   "packageManager": "pnpm@11.17.0",
   "scripts": {
     "check:ipc": "tsc -P rust/crates/desktop-app/web/tsconfig.json",
-    "check:types": "tsc --noEmit -p tsconfig.json",
+    "check:types": "tsc --noEmit -p tsconfig.json && tsc -p native/gpuijs-linux/tsconfig.json",
     "compile:script": "tsc -P script/tsconfig.json",
     "test": "node --import @oxc-node/core/register script/test.mts",
     "test:unit": "node --import @oxc-node/core/register script/test.mts",
@@ -27,6 +27,7 @@
     "start:rust": "cross-env NODE_ENV=development node --import @oxc-node/core/register script/start-rust.ts",
     "start:prod": "cross-env NODE_ENV=production RELEASE_CHANNEL=production node --import @oxc-node/core/register script/start-rust-package.ts",
     "start:gpui": "native/gpuijs-linux/run.sh",
+    "gpui:diagnostics": "bun native/gpuijs-linux/diagnostics.ts",
     "build:dev": "cross-env NODE_ENV=development pnpm vite:build && cross-env NODE_ENV=development DESKTOP_REQUIRE_NATIVE_PLATFORM=1 cargo build --locked -p desktop-app -p desktop-cli --features desktop-cli/embedded-ui",
     "build:prod": "node --import @oxc-node/core/register script/build-rust-production.ts",
     "package": "cross-env NODE_ENV=production RELEASE_CHANNEL=production DESKTOP_RUST_PACKAGE_PROFILE=release node --import @oxc-node/core/register script/package-rust.ts",

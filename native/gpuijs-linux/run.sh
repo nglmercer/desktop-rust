@@ -14,8 +14,11 @@ host with Cargo on first use, starts the backend, and opens the native window.
 Environment:
   GPUIJS_SKIP_BUILD=1       skip pnpm vite:build and cargo build
   GPUIJS_BIN=/path/gpuijs   use an existing gpuijs host instead of Cargo install
+  GPUIJS_REPO=/path/gpuijs  load the public JS runtime exports from a checkout
   GPUIJS_DESKTOP_PORT=9418  use a fixed backend port
   GPUIJS_REGISTER_OAUTH=0   do not register the OAuth callback forwarder
+  GPUIJS_PROFILE_DIR=/tmp/profiles  record diagnostics in a private session subdirectory
+  GPUIJS_FRAME_TRACE_MS=10000       duration of opt-in animation-frame sampling
 EOF
 }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
@@ -63,8 +66,29 @@ PY
 )
 fi
 
-backend_log=$(mktemp /tmp/gpuijs-desktop-backend-XXXXXX.log)
-harness_log=$(mktemp /tmp/gpuijs-desktop-harness-XXXXXX.log)
+profile_env=()
+if [[ -n ${GPUIJS_PROFILE_DIR:-} ]]; then
+  mkdir -p -- "$GPUIJS_PROFILE_DIR"
+  profile_root=$(CDPATH= cd -- "$GPUIJS_PROFILE_DIR" && pwd)
+  profile_session=$(mktemp -d "$profile_root/session.XXXXXXXX")
+  bench_socket="$profile_session/bench.sock"
+  if (( $(printf '%s' "$bench_socket" | wc -c) >= 108 )); then
+    rmdir -- "$profile_session"
+    printf '[gpuijs] profile path is too long for a Unix socket; choose a shorter GPUIJS_PROFILE_DIR\n' >&2
+    exit 2
+  fi
+  profile_env+=(
+    "GPUIJS_PROFILE_SESSION=$profile_session"
+    "GPUIJS_BENCH_SOCKET=$bench_socket"
+    "RUST_BACKTRACE=${RUST_BACKTRACE:-1}"
+  )
+  backend_log="$profile_session/backend.log"
+  harness_log="$profile_session/harness.log"
+  printf '[gpuijs] profiling session: %s\n' "$profile_session"
+else
+  backend_log=$(mktemp /tmp/gpuijs-desktop-backend-XXXXXX.log)
+  harness_log=$(mktemp /tmp/gpuijs-desktop-harness-XXXXXX.log)
+fi
 printf '[gpuijs] starting backend on port %s\n' "$port"
 "$desktop_rs" serve --empty --port "$port" >"$backend_log" 2>&1 &
 backend_pid=$!
@@ -109,7 +133,8 @@ env \
   GPUIJS_DESKTOP_TOKEN="$token" \
   "${vulkan_env[@]}" \
   "${autopilot_env[@]}" \
-  "$gpuijs_bin" native/gpuijs-linux/harness.js 2>&1 | tee "$harness_log"
+  "${profile_env[@]}" \
+  "$gpuijs_bin" native/gpuijs-linux/harness.ts 2>&1 | tee "$harness_log"
 status=${PIPESTATUS[0]}
 set -e
 exit "$status"

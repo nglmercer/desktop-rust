@@ -89,12 +89,12 @@ pnpm start:gpui
 That is the complete normal workflow. The launcher:
 
 1. builds the renderer and Rust backend when needed;
-2. installs the pinned Linux gpuijs host on first use with `cargo install --locked --debug --git https://github.com/nglmercer/gpuijs.git --rev 13f77787958a0730966c6323385d48c432286138`;
+2. installs the pinned Linux gpuijs host on first use using the revision in `ensure-host.sh`;
 3. registers a user-local desktop-file handler for the OAuth callback scheme used by the current renderer build;
 4. starts the backend on a free local port;
 5. opens the native gpuijs window.
 
-No gpuijs clone, patch application, manual token extraction, backend command, or Vulkan variable is required. The pinned host embeds the gpuijs JavaScript runtime, so Cargo is the only host installation step. It uses Cargo's faster debug profile and strips the installed binary, keeping the cached host small without a long release compile. Bun must still be installed because the host runs the JavaScript harness through Bun.
+No gpuijs clone, patch application, manual token extraction, backend command, or Vulkan variable is required. The pinned host embeds the gpuijs JavaScript runtime, so Cargo is the only host installation step. It uses Cargo's faster debug profile and strips the installed binary, keeping the cached host small without a long release compile. Bun must still be installed because the host runs the TypeScript harness through Bun.
 
 To open a repository directly:
 
@@ -123,6 +123,12 @@ GPUIJS_DESKTOP_PORT=9418 \
 GPUIJS_REGISTER_OAUTH=0 pnpm start:gpui
 ```
 
+For a local checkout, the harness resolves `@gpuijs/core/env` and
+`@gpuijs/core` from the checkout's package exports. This supports the modular
+TypeScript runtime and checkouts that still export JavaScript. Without
+`GPUIJS_REPO`, the launcher uses the embedded runtime supplied by the pinned host
+when available. `pnpm check:types` includes the harness.
+
 ## Browser sign-in callbacks
 
 GitHub completes OAuth by opening a custom URL such as `x-github-desktop-dev-auth://oauth?...`. The desktop environment, not gpuijs itself, decides which application receives that URL. `pnpm start:gpui` therefore installs/updates `github-desktop-gpuijs.desktop` under the user-local applications directory and makes it the handler for the callback scheme used by the current build.
@@ -140,6 +146,60 @@ python3 native/gpuijs-linux/bench-validate.py /tmp/gpuijs-bench.sock
 ```
 
 The validator expects the repository to contain a large TypeScript working-tree diff. It reports JSON for complex-diff rendering/scrolling, dialog focus/Escape behavior, pointer-drag resizing and native-input copy/cut/paste.
+
+## Capture native performance on a running window
+
+Enable profiling for one launch. Reuse the renderer build when measuring app
+startup so Vite and Cargo time stays out of the run.
+
+```sh
+GPUIJS_SKIP_BUILD=1 GPUIJS_PROFILE_DIR=/tmp/desktop-gpui \
+  GPUIJS_BIN=../gpuijs/target/debug/gpuijs GPUIJS_REPO=../gpuijs \
+  pnpm start:gpui
+```
+
+The launcher prints a private session directory. In a second terminal, use that
+path while the app is still running.
+
+```sh
+session=/tmp/desktop-gpui/session.REPLACE_ME
+pnpm gpui:diagnostics --session "$session" screenshot
+pnpm gpui:diagnostics --session "$session" scroll --samples 30 > "$session/scroll.json"
+pnpm gpui:diagnostics --session "$session" screenshot "$session/after.png"
+```
+
+Open a large text diff before running the scroll probe. The `query` command
+shows the selected surface geometry and scroll offsets. The probe targets the first
+virtualized grid inside the diff and scrolls back and forth around its current
+position. Use `--selector` and `--index` for a different scroll surface.
+`movedSamples` shows how many measured inputs changed the surface's scroll
+offset. An interrupted run still prints the collected samples with
+`complete: false`.
+
+- `frame.png` captures the native frame on demand through the host's offscreen
+  renderer. Its dimensions are in device pixels.
+- `scroll.json` measures the time from injecting a native wheel event to
+  observing the scroll offset change over the benchmark socket. It includes
+  the layout round trip. `--gpu` requests GPU completion timing on hosts
+  that implement it. Compare the median and p95 with the same diff, viewport,
+  and build across runs.
+- Set `GPUIJS_PROFILE=1` for a short run to include the native host's own frame
+  build, layout, paint, and present timings in `harness.log`. With a local
+  GPUiJS checkout, `GPUIJS_PROFILE_LAYOUT_CALLERS=1` adds caller stacks for slow
+  synchronous layout reads. Leave caller stacks off for timing comparisons.
+- `frames.jsonl` records startup milestones and summarizes JavaScript
+  animation callback spacing once per second. This measures callback cadence.
+  The probe requests frames for ten seconds by default. Use
+  `GPUIJS_FRAME_TRACE_MS=0` to benchmark without continuous callbacks, or
+  increase it up to 120000 for a longer run.
+- `harness.log` and `backend.log` preserve the app logs. Profiling also enables
+  a Rust backtrace for native panics. The backend log includes the local access
+  token, and screenshots can contain repository data. Redact these artifacts
+  before sharing them.
+
+The diagnostics command can also connect to an existing native benchmark
+socket with `--socket`. A crash closes the socket, so take a screenshot before
+the operation that triggers it.
 
 ## Guided video validation demo
 

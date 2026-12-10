@@ -824,6 +824,12 @@
     pointer-events: none;
   }
 
+  // Keep the loading status visible without redrawing the retained diff on
+  // every animation tick in the native GPUiJS renderer.
+  .gpuijs-native & .loading-indicator .spin {
+    animation: none;
+  }
+
   .diff-contents-warning-container {
     background-color: var(--file-warning-background-color);
     padding: var(--spacing) var(--spacing-double);

@@ -4,6 +4,8 @@ import { encodePathAsUrl } from '../../lib/path'
 const highlightWorkers: Worker[] = []
 const maxIdlingWorkers = 2
 const workerMaxRunDuration = 5 * 1000
+const workerLateTimerThreshold = 250
+const workerReplyGrace = 100
 const workerUri = encodePathAsUrl(__dirname, 'highlighter.js')
 
 /**
@@ -78,11 +80,27 @@ export function highlight(
       addModeClass: true,
     }
 
-    worker.postMessage(request)
-
-    timeout = window.setTimeout(() => {
+    const deadline = performance.now() + workerMaxRunDuration
+    const fail = () => {
+      timeout = null
       worker.terminate()
       reject(new Error('timed out'))
+    }
+    timeout = window.setTimeout(() => {
+      if (performance.now() - deadline >= workerLateTimerThreshold) {
+        // A blocked renderer can resume at the deadline timer before it
+        // dispatches the worker reply already waiting on its event queue.
+        timeout = window.setTimeout(fail, workerReplyGrace)
+      } else {
+        fail()
+      }
     }, workerMaxRunDuration)
+    try {
+      worker.postMessage(request)
+    } catch (error) {
+      clearTimeout()
+      worker.terminate()
+      reject(error)
+    }
   })
 }
