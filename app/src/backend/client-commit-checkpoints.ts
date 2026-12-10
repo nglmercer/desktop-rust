@@ -22,6 +22,18 @@ import { isRecord } from '../lib/is-record'
 import type { CopilotTransportKind, CopilotRequestFn } from './client-copilot'
 import type { RepositoryReadFn } from './client-branch'
 
+function uncertainCheckpointOutcome(error: unknown): BackendError {
+  const cause = toBackendError(error)
+  const guidance = 'inspect commit checkpoints before retrying'
+  return new BackendError({
+    code: cause.code,
+    message: cause.message.includes(guidance)
+      ? cause.message
+      : `${cause.message}; ${guidance}`,
+    retryable: false,
+  })
+}
+
 export class CommitCheckpointBackend {
   public constructor(
     private readonly transportKind: CopilotTransportKind,
@@ -100,12 +112,7 @@ export class CommitCheckpointBackend {
         options
       )
     } catch (error) {
-      const cause = toBackendError(error)
-      throw new BackendError({
-        code: cause.code,
-        message: `${cause.message}; inspect commit checkpoints before retrying`,
-        retryable: false,
-      })
+      throw uncertainCheckpointOutcome(error)
     }
     if (
       !isRecord(value) ||
@@ -298,12 +305,7 @@ export class CommitCheckpointBackend {
         active = false
       })
     } catch (error) {
-      const cause = toBackendError(error)
-      throw new BackendError({
-        code: cause.code,
-        message: `${cause.message}; inspect commit checkpoints before retrying`,
-        retryable: false,
-      })
+      throw uncertainCheckpointOutcome(error)
     }
     if (
       !isRecord(value) ||
@@ -385,12 +387,7 @@ export class CommitCheckpointBackend {
         checkpoint_id: id,
       })
     } catch (error) {
-      const cause = toBackendError(error)
-      throw new BackendError({
-        code: cause.code,
-        message: `${cause.message}; inspect commit checkpoints before retrying`,
-        retryable: false,
-      })
+      throw uncertainCheckpointOutcome(error)
     }
     if (!isRecord(value) || value.id !== id || value.forgotten !== true)
       throw new BackendError({
@@ -463,12 +460,7 @@ export class CommitCheckpointBackend {
         checkpoint_id: id,
       })
     } catch (error) {
-      const cause = toBackendError(error)
-      throw new BackendError({
-        code: cause.code,
-        message: `${cause.message}; inspect commit checkpoints before retrying`,
-        retryable: false,
-      })
+      throw uncertainCheckpointOutcome(error)
     }
     if (
       !isRecord(value) ||
@@ -498,12 +490,7 @@ export class CommitCheckpointBackend {
         checkpoint_id: id,
       })
     } catch (error) {
-      const cause = toBackendError(error)
-      throw new BackendError({
-        code: cause.code,
-        message: `${cause.message}; inspect commit checkpoints before retrying`,
-        retryable: false,
-      })
+      throw uncertainCheckpointOutcome(error)
     }
     if (!isRecord(value) || value.id !== id || value.state !== 'closed')
       throw invalidResponse(

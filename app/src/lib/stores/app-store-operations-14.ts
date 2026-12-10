@@ -32,6 +32,7 @@ import {
 } from '../../ui/lib/application-theme'
 import { RepositorySectionTab } from '../app-state'
 import { formatCommitMessage } from '../format-commit-message'
+import { getAvailableEditors } from '../editors'
 import { createCommit, renameBranch } from '../git'
 import * as ipcRenderer from '../ipc-renderer'
 import { Default as DefaultShell, parse as parseShell } from '../shells'
@@ -363,17 +364,23 @@ export class AppStoreOperations14 extends AppStoreOperations13 {
     // initial state has been emitted. If the user changes the setting before
     // discovery completes, keep their explicit choice.
     const startupExternalEditor = localStorage.getItem(externalEditorKey)
-    void this.lookupSelectedExternalEditor(false)
-      .then(editor => {
+    void getAvailableEditors()
+      .then(editors => {
         if (localStorage.getItem(externalEditorKey) !== startupExternalEditor) {
           return
         }
 
+        const editor =
+          (
+            editors.find(found => found.editor === startupExternalEditor) ??
+            editors[0]
+          )?.editor ?? null
         if (editor !== null && editor !== startupExternalEditor) {
           localStorage.setItem(externalEditorKey, editor)
         }
 
-        return this.updateSelectedExternalEditor(editor)
+        this.selectedExternalEditor = editor
+        this.setResolvedExternalEditor(editor)
       })
       .catch(e => log.error('Failed resolving current editor at startup', e))
 

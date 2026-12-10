@@ -16,6 +16,7 @@ Environment:
   GPUIJS_BIN=/path/gpuijs   use an existing gpuijs host instead of Cargo install
   GPUIJS_REPO=/path/gpuijs  load the public JS runtime exports from a checkout
   GPUIJS_DESKTOP_PORT=9418  use a fixed backend port
+  GPUIJS_DATA_DIR=/path     open an alternate or migrated profile
   GPUIJS_REGISTER_OAUTH=0   do not register the OAuth callback forwarder
   GPUIJS_PROFILE_DIR=/tmp/profiles  record diagnostics in a private session subdirectory
   GPUIJS_FRAME_TRACE_MS=10000       duration of opt-in animation-frame sampling
@@ -25,7 +26,6 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   usage
   exit 0
 fi
-
 repository=${1:-}
 if [[ -n $repository ]]; then
   repository=$(CDPATH= cd -- "$repository" && pwd)
@@ -54,16 +54,13 @@ desktop_rs=${DESKTOP_RS:-$root/rust/target/debug/desktop-rs}
 [[ -x $desktop_rs ]] || { printf 'missing desktop-rs: %s\n' "$desktop_rs" >&2; exit 2; }
 [[ -f out/vite-dist/index.html ]] || { printf 'missing renderer build: out/vite-dist/index.html\n' >&2; exit 2; }
 
-if [[ -n ${GPUIJS_DESKTOP_PORT:-} ]]; then
-  port=$GPUIJS_DESKTOP_PORT
-else
-  port=$(python3 - <<'PY'
-import socket
-with socket.socket() as sock:
-    sock.bind(('127.0.0.1', 0))
-    print(sock.getsockname()[1])
-PY
-)
+port=${GPUIJS_DESKTOP_PORT:-0}
+data_dir=${GPUIJS_DATA_DIR:-$HOME/.local/share/gpuijs-desktop}
+backend_args=()
+serve_args=(--empty --port "$port")
+if [[ -d $data_dir/host/credentials ]]; then
+  backend_args+=(--config "$data_dir/host/repositories.json")
+  serve_args+=(--webview-credentials "$data_dir/host/credentials")
 fi
 
 profile_env=()
@@ -89,8 +86,9 @@ else
   backend_log=$(mktemp /tmp/gpuijs-desktop-backend-XXXXXX.log)
   harness_log=$(mktemp /tmp/gpuijs-desktop-harness-XXXXXX.log)
 fi
-printf '[gpuijs] starting backend on port %s\n' "$port"
-"$desktop_rs" serve --empty --port "$port" >"$backend_log" 2>&1 &
+printf '[gpuijs] starting backend\n'
+: > "$backend_log"
+"$desktop_rs" "${backend_args[@]}" serve "${serve_args[@]}" >>"$backend_log" 2>&1 &
 backend_pid=$!
 cleanup() {
   kill "$backend_pid" 2>/dev/null || true
@@ -98,14 +96,20 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 token=
-for _ in $(seq 1 100); do
-  token=$(sed -n 's/.*token=//p' "$backend_log" 2>/dev/null | head -1)
-  [[ -n $token ]] && break
+endpoint_pattern='^Open http://127\.0\.0\.1:([0-9]+)/#token=([^[:space:]]+)$'
+for ((attempt = 0; attempt < 500; attempt++)); do
+  while IFS= read -r line; do
+    if [[ $line =~ $endpoint_pattern ]]; then
+      port=${BASH_REMATCH[1]}
+      token=${BASH_REMATCH[2]}
+      break 2
+    fi
+  done < "$backend_log"
   if ! kill -0 "$backend_pid" 2>/dev/null; then
     printf '[gpuijs] backend exited; see %s\n' "$backend_log" >&2
     exit 1
   fi
-  sleep 0.1
+  sleep 0.02
 done
 if [[ -z $token ]]; then
   printf '[gpuijs] backend token did not appear; see %s\n' "$backend_log" >&2
@@ -128,7 +132,7 @@ env \
   DISPLAY="${DISPLAY:-:0}" \
   XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
   GPUIJS_BUN="${GPUIJS_BUN:-$(command -v bun || true)}" \
-  GPUIJS_DATA_DIR="${GPUIJS_DATA_DIR:-$HOME/.local/share/gpuijs-desktop}" \
+  GPUIJS_DATA_DIR="$data_dir" \
   GPUIJS_DESKTOP_PORT="$port" \
   GPUIJS_DESKTOP_TOKEN="$token" \
   "${vulkan_env[@]}" \

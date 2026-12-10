@@ -237,6 +237,18 @@ describe('backend client session commit-operations', () => {
     ).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
+  it('reports a commit checkpoint timeout with guidance once', async () => {
+    const message =
+      'Commit operation timed out; inspect commit checkpoints before retrying'
+    installWryBridge({
+      invoke: vi.fn().mockRejectedValue({ code: 'ETIMEDOUT', message }),
+    })
+    const client = new BackendClient()
+    await expect(
+      client.prepareSelectedCommit('/repo', { paths: ['file'] }, 'a'.repeat(64))
+    ).rejects.toMatchObject({ message, retryable: false })
+  })
+
   it('validates commit checkpoint preparation and history', async () => {
     const id = '12345678-1234-4234-8234-123456789abc'
     const basis = 'a'.repeat(64)

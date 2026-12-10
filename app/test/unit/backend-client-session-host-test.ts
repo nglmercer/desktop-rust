@@ -584,10 +584,10 @@ describe('backend client session host', () => {
       .mockResolvedValue()
     await client.selectBrowserRepositoryAtPath('/repo/nested')
     expect(repositoryType).toHaveBeenCalledWith('/repo/nested')
-    expect(select).toHaveBeenLastCalledWith('/repo')
+    expect(select).toHaveBeenLastCalledWith('/repo', true)
     repositoryType.mockResolvedValue({ kind: 'missing' })
     await client.selectBrowserRepositoryAtPath('/missing')
-    expect(select).toHaveBeenLastCalledWith(null)
+    expect(select).toHaveBeenLastCalledWith(null, true)
 
     const detached = new BackendClient()
     const detachedSelect = vi

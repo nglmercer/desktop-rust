@@ -24,11 +24,40 @@ vi.mock('../../src/backend/client', async importOriginal => ({
     return route.client
   },
 }))
-const { state } = createBackendWebSocketHarness(route)
+const { state, connectHooksShell } = createBackendWebSocketHarness(route)
 
 describe.skipIf(!enabled || process.platform === 'win32')(
   'real Rust WebSocket bridge',
   () => {
+    it('skips the selection event only for the client that refreshes itself', async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'desktop-selection-'))
+      state.directory = directory
+      const client = await connectHooksShell(directory, '/bin/sh')
+      const observer = new BackendClient()
+      state.clients.push(observer)
+      await bounded(observer.waitReady())
+
+      const first = path.join(directory, 'first')
+      const second = path.join(directory, 'second')
+      for (const repository of [first, second]) {
+        execFileSync('git', ['init', '-q', repository])
+      }
+      const [clientChange, observerChange] = [client, observer].map(
+        connection =>
+          new Promise(resolve =>
+            connection.subscribe('repository_changed', resolve)
+          )
+      )
+
+      await client.selectBrowserRepositoryAtPath(first)
+      const firstSnapshot = await bounded(observerChange)
+      await client.selectBrowserRepository(second)
+      const secondSnapshot = await bounded(clientChange)
+      expect(firstSnapshot).toMatchObject({ root_id: expect.any(String) })
+      expect(secondSnapshot).toMatchObject({ root_id: expect.any(String) })
+      expect(secondSnapshot).not.toEqual(firstSnapshot)
+    })
+
     it('reads last fetch time from the selected repository', async () => {
       state.directory = await mkdtemp(
         path.join(tmpdir(), 'desktop-last-fetch-bridge-')

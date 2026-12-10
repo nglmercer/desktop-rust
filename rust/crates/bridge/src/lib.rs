@@ -38,10 +38,24 @@ struct Bridge {
     registry: Registry,
     token: String,
     authority: String,
-    changes: watch::Sender<serde_json::Value>,
+    changes: watch::Sender<RepositoryChange>,
     preferences: watch::Sender<desktop_core::Preferences>,
     shutdown: watch::Receiver<bool>,
     sessions: Arc<Semaphore>,
+}
+
+struct RepositoryChange {
+    snapshot: serde_json::Value,
+    requester_refreshes: Option<uuid::Uuid>,
+}
+
+impl From<serde_json::Value> for RepositoryChange {
+    fn from(snapshot: serde_json::Value) -> Self {
+        Self {
+            snapshot,
+            requester_refreshes: None,
+        }
+    }
 }
 
 /// Owns a loopback server. Dropping the handle requests shutdown, including open sockets.
@@ -132,7 +146,7 @@ pub async fn start(
     } else {
         serde_json::Value::Null
     };
-    let (changes, _) = watch::channel(initial);
+    let (changes, _) = watch::channel(RepositoryChange::from(initial));
     let store = registry.preferences();
     let loaded = cancellation::blocking(move || store.read()).await?;
     let (preferences, _) = watch::channel(loaded);
@@ -170,10 +184,10 @@ pub async fn start(
                 && let Ok(snapshot) = repo.execute(Operation::Snapshot).await
             {
                 publisher_state.changes.send_if_modified(|previous| {
-                    if *previous == snapshot {
+                    if previous.snapshot == snapshot {
                         false
                     } else {
-                        *previous = snapshot;
+                        *previous = snapshot.into();
                         true
                     }
                 });
@@ -377,6 +391,7 @@ fn validate_keychain_secret(secret: &str) -> anyhow::Result<()> {
 
 async fn execute(
     state: &Bridge,
+    session: uuid::Uuid,
     operation: ApplicationOperation,
     expected_repository: Option<String>,
     repository_path: Option<String>,
@@ -984,7 +999,7 @@ async fn execute(
             let registry = registry.clone();
             cancellation::blocking(move || registry.clear_selection()).await?;
             *current = None;
-            state.changes.send_replace(serde_json::Value::Null);
+            state.changes.send_replace(serde_json::Value::Null.into());
             Ok(serde_json::Value::Null)
         }
         ApplicationOperation::Management(ForgetRepository { path }) => {
@@ -1009,7 +1024,7 @@ async fn execute(
             let repo = source.open_worktree(path).await?;
             let snapshot = repo.execute(Operation::Snapshot).await?;
             *current = Some(repo);
-            state.changes.send_replace(snapshot.clone());
+            state.changes.send_replace(snapshot.clone().into());
             Ok(snapshot)
         }
         ApplicationOperation::Management(CloneRepository {
@@ -1083,8 +1098,15 @@ async fn execute(
         }
         ApplicationOperation::Management(operation) => {
             let selecting = matches!(operation, SelectRepository { .. });
+            let requester_refreshes = matches!(
+                operation,
+                OpenRepository {
+                    requester_refreshes: true,
+                    ..
+                }
+            );
             let repo = match operation {
-                OpenRepository { path } | SelectRepository { path } => {
+                OpenRepository { path, .. } | SelectRepository { path } => {
                     Repository::open(&desktop_core::directory_path(path)?).await?
                 }
                 InitRepository { path } => {
@@ -1143,7 +1165,10 @@ async fn execute(
             let repo = repo.with_saved_record(registry, id);
             let snapshot = repo.execute(Operation::Snapshot).await?;
             *current = Some(repo);
-            state.changes.send_replace(snapshot.clone());
+            state.changes.send_replace(RepositoryChange {
+                snapshot: snapshot.clone(),
+                requester_refreshes: requester_refreshes.then_some(session),
+            });
             Ok(snapshot)
         }
     }
@@ -1186,6 +1211,7 @@ async fn session(mut socket: WebSocket, state: Arc<Bridge>) {
         return;
     }
     let mut changes = state.changes.subscribe();
+    let session = uuid::Uuid::new_v4();
     let mut preferences = state.preferences.subscribe();
     let mut active: Option<Active> = None;
     // RAII also covers early returns while writing replies or closing sockets.
@@ -1206,6 +1232,7 @@ async fn session(mut socket: WebSocket, state: Arc<Bridge>) {
         {
             active = Some(Active::new(
                 state.clone(),
+                session,
                 rpc,
                 hook_events.clone(),
                 comparison_owner.0.clone(),
@@ -1245,7 +1272,11 @@ async fn session(mut socket: WebSocket, state: Arc<Bridge>) {
             },
             changed = changes.changed() => {
                 if changed.is_err() { break; }
-                let snapshot = changes.borrow_and_update().clone();
+                let snapshot = {
+                    let change = changes.borrow_and_update();
+                    if change.requester_refreshes == Some(session) { continue; }
+                    change.snapshot.clone()
+                };
                 if !send(&mut socket, json!({"event":"repository_changed","snapshot":snapshot}), &state).await {break;}
                 continue;
             }
@@ -1358,6 +1389,7 @@ async fn session(mut socket: WebSocket, state: Arc<Bridge>) {
                         let work = async move {
                             match execute(
                                 &state,
+                                session,
                                 rpc.operation,
                                 rpc.repository_id,
                                 rpc.repository_path,
@@ -1462,6 +1494,7 @@ struct Active {
 impl Active {
     fn new(
         state: Arc<Bridge>,
+        session: uuid::Uuid,
         rpc: Rpc,
         events: mpsc::Sender<(u64, desktop_core::hook_progress::CommitEvent)>,
         comparison_owner: Arc<desktop_core::comparison_snapshots::Owner>,
@@ -1494,6 +1527,7 @@ impl Active {
                             Ok(()) => {
                                 execute(
                                     &state,
+                                    session,
                                     rpc.operation,
                                     rpc.repository_id,
                                     rpc.repository_path,

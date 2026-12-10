@@ -10,6 +10,7 @@ use std::{
 #[derive(Clone)]
 pub struct Registry {
     path: PathBuf,
+    webview_credentials: Option<PathBuf>,
     // Exact descriptor paths remain valid in cloned registries used by
     // detached blocking operations after the caller is cancelled.
     owned_handles: Option<std::sync::Arc<Vec<std::sync::Arc<fs::File>>>>,
@@ -249,8 +250,19 @@ impl Registry {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path: std::path::absolute(&path).unwrap_or(path),
+            webview_credentials: None,
             owned_handles: None,
         }
+    }
+
+    /// Attach the private credential copy from a Linux WebView profile import.
+    pub fn with_webview_credentials(mut self, directory: PathBuf) -> Result<Self> {
+        anyhow::ensure!(
+            cfg!(target_os = "linux"),
+            "WebView credential imports require Linux"
+        );
+        self.webview_credentials = Some(directory);
+        Ok(self)
     }
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -1094,7 +1106,11 @@ impl Registry {
             .path
             .parent()
             .context("repository registry path has no parent")?;
-        crate::SecretStore::open(&directory.join("secrets"))
+        let mut store = crate::SecretStore::open(&directory.join("secrets"))?;
+        if let Some(directory) = &self.webview_credentials {
+            store.attach_webview_import(directory);
+        }
+        Ok(store)
     }
 }
 

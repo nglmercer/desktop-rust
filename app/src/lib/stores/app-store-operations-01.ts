@@ -31,7 +31,6 @@ import {
   SelectionType,
   ICompareState,
 } from '../app-state'
-import { getAvailableEditors } from '../editors'
 import { getAccountForRepository } from '../get-account-for-repository'
 import { updateMenuState } from '../menu-update'
 import { merge } from '../merge'
@@ -56,7 +55,6 @@ import { shouldShowWorktreeDropdown } from '../worktree-dropdown'
 import {
   RecentRepositoriesKey,
   RecentRepositoriesLength,
-  externalEditorKey,
   BackgroundFetchMinimumInterval,
 } from './app-store-constants'
 import { AppStoreState } from './app-store-state'
@@ -724,28 +722,5 @@ export class AppStoreOperations01 extends AppStoreState {
    */
   protected updatePullRequestResizableConstraints() {
     this.resizableWidths.updatePullRequestConstraints()
-  }
-
-  protected async lookupSelectedExternalEditor(
-    persistDefault: boolean = true
-  ): Promise<string | null> {
-    const editors = (await getAvailableEditors()).map(found => found.editor)
-
-    const value = localStorage.getItem(externalEditorKey)
-    // ensure editor is still installed
-    if (value && editors.includes(value)) {
-      return value
-    }
-
-    if (editors.length) {
-      const value = editors[0]
-      // store this value to avoid the lookup next time
-      if (persistDefault) {
-        localStorage.setItem(externalEditorKey, value)
-      }
-      return value
-    }
-
-    return null
   }
 }

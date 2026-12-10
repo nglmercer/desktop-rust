@@ -10,9 +10,36 @@ import { SideBySideDiffRow } from '../../../src/ui/diff/side-by-side-diff-row'
 import {
   DiffColumn,
   DiffRowType,
+  syntaxHighlightLine,
   type IDiffRowData,
 } from '../../../src/ui/diff/diff-helpers'
 import { fireEvent, render, screen } from '../../helpers/ui/vitest-render'
+
+describe('syntaxHighlightLine', () => {
+  it('merges adjacent tokens and keeps overlapping diff and syntax classes', () => {
+    const { container } = render(
+      syntaxHighlightLine('😀abcdef!', [
+        {
+          2: { token: 'keyword', length: 2 },
+          4: { token: 'keyword', length: 2 },
+        },
+        { 5: { token: 'diff-add-inner', length: 3 } },
+      ])
+    )
+    assert.equal(container.textContent, '😀abcdef!')
+    assert.deepEqual(
+      [...container.querySelectorAll('span')].map(span => [
+        span.textContent,
+        span.className,
+      ]),
+      [
+        ['abc', 'cm-keyword'],
+        ['d', 'cm-keyword cm-diff-add-inner'],
+        ['ef', 'cm-diff-add-inner'],
+      ]
+    )
+  })
+})
 
 type SideBySideDiffRowProps = React.ComponentProps<typeof SideBySideDiffRow>
 

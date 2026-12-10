@@ -499,6 +499,9 @@ enum Action {
         empty: bool,
         #[arg(long, default_value_t = 9418)]
         port: u16,
+        /// Private credential directory created by a Linux WebView profile import.
+        #[arg(long)]
+        webview_credentials: Option<PathBuf>,
     },
 }
 
@@ -1225,14 +1228,22 @@ async fn run(mut cli: Cli) -> Result<()> {
         }
         Action::StageConflict {path,basis,allow_markers} => run_operation(&cli.repo, &repository_scope, Operation::StageConflict {path:git_path(path),basis,allow_markers},true).await,
         Action::Repo { request } => run_operation(&cli.repo, &repository_scope, parse_request(&request)?, true).await,
-        Action::Serve { port, empty } => {
+        Action::Serve { port, empty, webview_credentials } => {
+            anyhow::ensure!(
+                webview_credentials.is_none() || cli.config.is_some(),
+                "--webview-credentials requires an explicit --config"
+            );
+            let mut registry = registry(cli.config)?;
+            if let Some(directory) = webview_credentials {
+                registry = registry.with_webview_credentials(directory)?;
+            }
             desktop_bridge::serve(
                 if empty {
                     None
                 } else {
                     Some(repository_scope.open(&cli.repo).await?)
                 },
-                registry(cli.config)?,
+                registry,
                 port,
             )
             .await

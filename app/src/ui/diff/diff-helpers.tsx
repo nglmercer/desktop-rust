@@ -3,7 +3,6 @@ import * as React from 'react'
 import { ILineTokens } from '../../lib/highlighter/types'
 import { classNames } from '../../lib/classnames'
 import { relativeChanges } from './changed-range'
-import { mapKeysEqual } from '../../lib/equality'
 import {
   WorkingDirectoryFileChange,
   CommittedFileChange,
@@ -272,94 +271,87 @@ export function syntaxHighlightLine(
   line: string,
   tokensArray: ReadonlyArray<ILineTokens>
 ): React.JSX.Element {
-  const elements = []
-  let currentElement = {
-    content: '',
-    tokens: new Map<string, number>(),
-  }
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i]
-    const newTokens = new Map<string, number>()
-
-    for (const [token, endPosition] of currentElement.tokens) {
-      if (endPosition > i) {
-        newTokens.set(token, endPosition)
+  // Token classes can only change at the beginning or end of a token.
+  // Walk those offsets instead of rebuilding a map for each UTF-16 unit.
+  const starts = new Map<
+    number,
+    { names: ReadonlyArray<string>; end: number }[]
+  >()
+  const boundaries = new Set([line.length])
+  for (const tokens of tokensArray) {
+    for (const [key, token] of Object.entries(tokens)) {
+      const start = Number(key)
+      if (
+        !Number.isInteger(start) ||
+        start < 0 ||
+        start >= line.length ||
+        String(start) !== key ||
+        !(token.length > 0)
+      ) {
+        continue
       }
-    }
 
-    for (const tokens of tokensArray) {
-      if (tokens[i] !== undefined && tokens[i].length > 0) {
-        // ILineTokens can contain multiple tokens separated by spaces.
-        // We split them to avoid creating unneeded HTML elements when
-        // these tokens do not maintain the same order.
-        const tokenNames = tokens[i].token.split(' ')
-        const position = i + tokens[i].length
-
-        for (const name of tokenNames) {
-          const existingTokenPosition = newTokens.get(name)
-
-          // While it's rare, it's theoretically possible that the same
-          // token exists for the same start position with different end
-          // positions. If this happens, we choose the longest one.
-          if (
-            existingTokenPosition === undefined ||
-            position > existingTokenPosition
-          ) {
-            newTokens.set(name, position)
-          }
-        }
+      const end = Math.min(line.length, Math.ceil(start + token.length))
+      const range = { names: token.token.split(' '), end }
+      const atStart = starts.get(start)
+      if (atStart === undefined) {
+        starts.set(start, [range])
+      } else {
+        atStart.push(range)
       }
-    }
-
-    // If the calculated tokens for the character
-    // are the same as the ones for the current element,
-    // we can just append the character on that element contents.
-    // Otherwise, we need to create a new element with the tokens
-    // and "archive" the current element.
-    if (mapKeysEqual(currentElement.tokens, newTokens)) {
-      currentElement.content += char
-      currentElement.tokens = newTokens
-    } else {
-      elements.push({
-        tokens: currentElement.tokens,
-        content: currentElement.content,
-      })
-
-      currentElement = {
-        content: char,
-        tokens: newTokens,
-      }
+      boundaries.add(start)
+      boundaries.add(end)
     }
   }
+  if (starts.size === 0) {
+    return <>{line}</>
+  }
 
-  // Add the remaining current element to the list of elements.
-  elements.push({
-    tokens: currentElement.tokens,
-    content: currentElement.content,
-  })
+  const elements: React.ReactNode[] = []
+  const active = new Map<string, number>()
+  let runStart = 0
+  let runTokens: ReadonlyArray<string> = []
+  for (const offset of [...boundaries].sort((a, b) => a - b)) {
+    for (const [name, end] of active) {
+      if (end <= offset) {
+        active.delete(name)
+      }
+    }
+    for (const range of starts.get(offset) ?? []) {
+      for (const name of range.names) {
+        active.set(name, Math.max(active.get(name) ?? 0, range.end))
+      }
+    }
 
-  return (
-    <>
-      {elements.map((element, i) => {
-        if (element.tokens.size === 0) {
-          // If the element does not contain any token
-          // we can skip creating a span.
-          return element.content
-        }
-        return (
+    if (
+      offset < line.length &&
+      runTokens.length === active.size &&
+      runTokens.every(name => active.has(name))
+    ) {
+      runTokens = [...active.keys()]
+      continue
+    }
+
+    if (offset > runStart) {
+      const content = line.slice(runStart, offset)
+      elements.push(
+        runTokens.length === 0 ? (
+          content
+        ) : (
           <span
-            key={i}
-            className={classNames(
-              [...element.tokens.keys()].map(name => `cm-${name}`)
-            )}
+            key={runStart}
+            className={classNames(runTokens.map(name => `cm-${name}`))}
           >
-            {element.content}
+            {content}
           </span>
         )
-      })}
-    </>
-  )
+      )
+    }
+    runStart = offset
+    runTokens = [...active.keys()]
+  }
+
+  return <>{elements}</>
 }
 
 /** Utility function for checking whether a file supports selection */
@@ -419,28 +411,23 @@ export function getFirstAndLastClassesSideBySide(
   nextRow: SimplifiedDiffRow | undefined,
   addedOrDeleted: DiffRowType.Added | DiffRowType.Deleted
 ): ReadonlyArray<string> {
-  const classes = new Array<string>()
-  const typesToCheck = [addedOrDeleted, DiffRowType.Modified]
-
-  // Is the row of the type we are checking? No. Then can't be first or last.
-  if (!typesToCheck.includes(row.type)) {
-    return []
+  const matches = (type?: DiffRowType) =>
+    type === addedOrDeleted || type === DiffRowType.Modified
+  if (!matches(row.type)) {
+    return unchangedRowClasses
   }
-
-  // Is the previous row exist or is of the type we are checking?
-  // No. Then this row must be the first of this type.
-  if (previousRow === undefined || !typesToCheck.includes(previousRow.type)) {
-    classes.push('is-first')
+  const first = !matches(previousRow?.type)
+  const last = !matches(nextRow?.type)
+  if (first) {
+    return last ? singleRowClasses : firstRowClasses
   }
-
-  // Is the next row exist or is of the type we are checking?
-  // No. Then this row must be last of this type.
-  if (nextRow === undefined || !typesToCheck.includes(nextRow.type)) {
-    classes.push('is-last')
-  }
-
-  return classes
+  return last ? lastRowClasses : unchangedRowClasses
 }
+
+const unchangedRowClasses: ReadonlyArray<string> = []
+const firstRowClasses: ReadonlyArray<string> = ['is-first']
+const lastRowClasses: ReadonlyArray<string> = ['is-last']
+const singleRowClasses: ReadonlyArray<string> = ['is-first', 'is-last']
 
 /**
  * Compares two text diffs for structural equality.

@@ -236,14 +236,13 @@ export class RepositoriesStore extends TypedBaseStore<
       this.db.gitHubRepositories,
       this.db.owners,
       async () => {
-        const repos = new Array<Repository>()
-
-        for (const dbRepo of await this.db.repositories.toArray()) {
-          assertNonNullable(dbRepo.id, 'no id after loading from db')
-          repos.push(await this.toRepository(dbRepo))
-        }
-
-        return repos
+        const repos = await this.db.repositories.toArray()
+        return Promise.all(
+          repos.map(repo => {
+            assertNonNullable(repo.id, 'no id after loading from db')
+            return this.toRepository(repo)
+          })
+        )
       }
     )
   }
@@ -259,12 +258,13 @@ export class RepositoriesStore extends TypedBaseStore<
   public async migrateAccountAssignments(
     accounts: ReadonlyArray<IAccountIdentity>
   ) {
-    await this.db.transaction(
+    const migrated = await this.db.transaction(
       'rw',
       this.db.repositories,
       this.db.gitHubRepositories,
       this.db.owners,
       async () => {
+        let migrated = false
         for (const record of await this.db.repositories.toArray()) {
           if (record.login !== undefined) {
             continue
@@ -286,10 +286,14 @@ export class RepositoriesStore extends TypedBaseStore<
             login,
             gitHubRepositoryID: ghRepo?.dbID ?? null,
           })
+          migrated = true
         }
+        return migrated
       }
     )
-    this.emitUpdatedRepositories()
+    if (migrated) {
+      this.emitUpdatedRepositories()
+    }
   }
 
   /** Persist an explicit assignment and return the current repository. */

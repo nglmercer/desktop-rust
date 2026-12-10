@@ -422,14 +422,25 @@ export class SideBySideDiffRow extends React.Component<
       return true
     }
 
-    const { row: prevRow, ...restPrevProps } = this.props
-    const { row: nextRow, ...restNextProps } = nextProps
+    const {
+      row: prevRow,
+      rowSelectableGroup: prevGroup,
+      ...restPrevProps
+    } = this.props
+    const {
+      row: nextRow,
+      rowSelectableGroup: nextGroup,
+      ...restNextProps
+    } = nextProps
 
     if (!structuralEquals(prevRow, nextRow)) {
       return true
     }
 
-    return !shallowEquals(restPrevProps, restNextProps)
+    return (
+      !shallowEquals(prevGroup, nextGroup) ||
+      !shallowEquals(restPrevProps, restNextProps)
+    )
   }
 
   private renderContentFromString(

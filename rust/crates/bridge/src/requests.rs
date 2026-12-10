@@ -237,6 +237,9 @@ pub(super) enum ManagementOperation {
     },
     OpenRepository {
         path: desktop_core::GitPath,
+        // The initiator will refresh after the reply, so only other sessions need this event.
+        #[serde(default)]
+        requester_refreshes: bool,
     },
     SelectRepository {
         path: desktop_core::GitPath,

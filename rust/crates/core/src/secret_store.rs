@@ -30,6 +30,7 @@ pub struct StoreInfo {
 
 pub struct SecretStore {
     dir: PathBuf,
+    webview_import: Option<PathBuf>,
     memory: Mutex<HashMap<String, (String, String)>>, // key -> (login, secret)
     info: Mutex<StoreInfo>,
 }
@@ -53,6 +54,7 @@ impl SecretStore {
         let backend = detect_backend();
         Ok(Self {
             dir: dir.to_owned(),
+            webview_import: None,
             memory: Mutex::new(HashMap::new()),
             info: Mutex::new(StoreInfo {
                 kind: backend.kind,
@@ -66,6 +68,7 @@ impl SecretStore {
     pub fn memory() -> Self {
         Self {
             dir: std::env::temp_dir(),
+            webview_import: None,
             memory: Mutex::new(HashMap::new()),
             info: Mutex::new(StoreInfo {
                 kind: StoreKind::MemoryOnly,
@@ -76,6 +79,10 @@ impl SecretStore {
 
     pub fn info(&self) -> StoreInfo {
         self.info.lock().unwrap().clone()
+    }
+
+    pub(crate) fn attach_webview_import(&mut self, directory: &Path) {
+        self.webview_import = Some(directory.to_owned());
     }
 
     /// Store `secret` under `key` (e.g. `github.com:alice`). Never stored in
@@ -99,12 +106,14 @@ impl SecretStore {
                 );
                 Ok(())
             }
-        }
+        }?;
+        // A rotated credential or a new sign-in retires the imported copy.
+        self.remove_webview_secret(key, login)
     }
 
     pub fn get(&self, key: &str, login: &str) -> Result<Option<String>> {
         let info = self.info.lock().unwrap().clone();
-        match info.kind {
+        let current = match info.kind {
             StoreKind::Native => match self.get_native(key, login)? {
                 Some(secret) => Ok(Some(secret)),
                 None => self.get_file(key, login),
@@ -116,10 +125,15 @@ impl SecretStore {
                     .get(&Self::entry_key(key, login))
                     .map(|(_, s)| s.clone()))
             }
+        }?;
+        match current {
+            Some(_) => Ok(current),
+            None => self.get_webview_secret(key, login),
         }
     }
 
     pub fn delete(&self, key: &str, login: &str) -> Result<()> {
+        self.remove_webview_secret(key, login)?;
         let info = self.info.lock().unwrap().clone();
         match info.kind {
             StoreKind::Native => self.delete_native(key, login),
@@ -135,6 +149,85 @@ impl SecretStore {
                 Ok(())
             }
         }
+    }
+
+    fn webview_path(&self, key: &str, login: &str) -> Option<PathBuf> {
+        let directory = self.webview_import.as_ref()?;
+        // Wry hashes the service, a newline, and the login with FNV-1a.
+        let hash = format!("{key}\n{login}")
+            .bytes()
+            .fold(0xcbf29ce484222325_u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+            });
+        Some(directory.join(format!("{hash:016x}.cred")))
+    }
+
+    fn get_webview_secret(&self, key: &str, login: &str) -> Result<Option<String>> {
+        #[cfg(unix)]
+        {
+            use base64::{Engine as _, engine::general_purpose::STANDARD};
+            use std::io::Read as _;
+            use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+
+            let Some(path) = self.webview_path(key, login) else {
+                return Ok(None);
+            };
+            let file = match std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(path)
+            {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(error) => return Err(error).context("open imported WebView credential"),
+            };
+            let metadata = file.metadata()?;
+            // SAFETY: geteuid takes no arguments and returns the process's effective user ID.
+            anyhow::ensure!(
+                metadata.is_file()
+                    && metadata.uid() == unsafe { libc::geteuid() }
+                    && metadata.mode() & 0o077 == 0,
+                "Imported WebView credential is not private"
+            );
+            let mut bytes = Vec::new();
+            file.take(2 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+            anyhow::ensure!(
+                bytes.len() <= 2 * 1024 * 1024,
+                "Imported WebView credential is too large"
+            );
+            let record: serde_json::Value = serde_json::from_slice(&bytes)
+                .map_err(|_| anyhow::anyhow!("Invalid imported WebView credential"))?;
+            anyhow::ensure!(
+                record.get("login").and_then(|value| value.as_str()) == Some(login),
+                "Imported WebView credential belongs to a different login"
+            );
+            let secret = record
+                .get("secret")
+                .and_then(|value| value.as_str())
+                .context("Imported WebView credential has no secret")?;
+            let decoded = STANDARD
+                .decode(secret)
+                .map_err(|_| anyhow::anyhow!("Invalid imported WebView credential"))?;
+            Ok(Some(String::from_utf8(decoded).map_err(|_| {
+                anyhow::anyhow!("Invalid imported WebView credential")
+            })?))
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (key, login);
+            Ok(None)
+        }
+    }
+
+    fn remove_webview_secret(&self, key: &str, login: &str) -> Result<()> {
+        if let Some(path) = self.webview_path(key, login) {
+            match std::fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error).context("remove imported WebView credential"),
+            }
+        }
+        Ok(())
     }
 
     fn entry_key(key: &str, login: &str) -> String {
@@ -482,6 +575,37 @@ mod tests {
         store.delete("github.com:alice", "alice").unwrap();
         assert_eq!(store.get("github.com:alice", "alice").unwrap(), None);
         assert_eq!(store.info().kind, StoreKind::MemoryOnly);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn imported_webview_credentials_are_scoped_and_retired_on_write() {
+        let directory = std::env::temp_dir().join(format!("webview-sec-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let mut store = SecretStore::memory();
+        store.attach_webview_import(&directory);
+        let imported = store.webview_path("webview-service", "alice").unwrap();
+        let record = br#"{"login":"alice","secret":"b2xkLXNlY3JldA=="}"#;
+        write_private(&imported, record).unwrap();
+
+        assert_eq!(store.get("webview-service", "bob").unwrap(), None);
+        assert_eq!(store.get("other-service", "alice").unwrap(), None);
+        assert_eq!(
+            store.get("webview-service", "alice").unwrap().as_deref(),
+            Some("old-secret")
+        );
+        store.set("webview-service", "alice", "new-secret").unwrap();
+        assert!(!imported.exists());
+        assert_eq!(
+            store.get("webview-service", "alice").unwrap().as_deref(),
+            Some("new-secret")
+        );
+
+        write_private(&imported, record).unwrap();
+        store.delete("webview-service", "alice").unwrap();
+        assert!(!imported.exists());
+        assert_eq!(store.get("webview-service", "alice").unwrap(), None);
+        std::fs::remove_dir(directory).unwrap();
     }
 
     #[test]

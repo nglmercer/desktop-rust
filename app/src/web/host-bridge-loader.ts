@@ -578,6 +578,17 @@ if (typeof window !== 'undefined' && !Reflect.get(window, '__desktop')) {
             return BundleRoot
           case 'is-window-focused':
             return document.hasFocus()
+          case 'get-guid':
+          case 'save-guid': {
+            const guid = Reflect.get(window, '__GPUIJS_GUID__')
+            if (guid === undefined) break
+            if (channel === 'get-guid') return guid.get()
+            const [value] = args
+            if (typeof value !== 'string') {
+              throw new TypeError('Invalid statistics identifier')
+            }
+            return guid.save(value)
+          }
           case 'get-path': {
             const [kind] = args
             const paths = Reflect.get(window, '__GPUIJS_PATHS__') as

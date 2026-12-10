@@ -46,16 +46,6 @@ import { AppStoreOperations06 } from './app-store-operations-06'
  * the former single-file store modular without changing method behavior.
  */
 export class AppStoreOperations07 extends AppStoreOperations06 {
-  protected updateSelectedExternalEditor(
-    selectedEditor: string | null
-  ): Promise<void> {
-    this.selectedExternalEditor = selectedEditor
-
-    // Make sure we keep the resolved (cached) editor
-    // in sync when the user changes their editor choice.
-    return this._resolveCurrentEditor()
-  }
-
   /**
    * Refresh indicator in repository list for a specific repository
    */
@@ -70,7 +60,8 @@ export class AppStoreOperations07 extends AppStoreOperations06 {
   }
 
   public _setExternalEditor(selectedEditor: string) {
-    const promise = this.updateSelectedExternalEditor(selectedEditor)
+    this.selectedExternalEditor = selectedEditor
+    const promise = this._resolveCurrentEditor()
     localStorage.setItem(externalEditorKey, selectedEditor)
     this.emitUpdate()
 
@@ -573,7 +564,10 @@ export class AppStoreOperations07 extends AppStoreOperations06 {
 
   public async _resolveCurrentEditor() {
     const match = await findEditorOrDefault(this.selectedExternalEditor)
-    const resolvedExternalEditor = match != null ? match.editor : null
+    this.setResolvedExternalEditor(match?.editor ?? null)
+  }
+
+  protected setResolvedExternalEditor(resolvedExternalEditor: string | null) {
     if (this.resolvedExternalEditor !== resolvedExternalEditor) {
       this.resolvedExternalEditor = resolvedExternalEditor
 

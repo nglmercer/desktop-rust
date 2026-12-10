@@ -138,12 +138,18 @@ export class BackendClient {
   }
 
   /** Bind the browser bridge to the selected local repository. */
-  async selectBrowserRepository(path: string | null): Promise<void> {
+  async selectBrowserRepository(
+    path: string | null,
+    requesterRefreshes = false
+  ): Promise<void> {
     if (this.transport !== 'ws') return
     const result =
       path === null
         ? await this.request('clear_repository', {})
-        : await this.request('open_repository', { path })
+        : await this.request('open_repository', {
+            path,
+            ...(requesterRefreshes && { requester_refreshes: true }),
+          })
     if (path === null) {
       if (result !== null)
         throw invalidResponse('Invalid repository clear response')
@@ -156,7 +162,7 @@ export class BackendClient {
     }
   }
 
-  /** Bind the browser bridge to the repository containing one explicit path. */
+  /** Bind the browser bridge before the app refreshes the selected repository. */
   async selectBrowserRepositoryAtPath(path: string | null): Promise<void> {
     if (this.transport !== 'ws') return
     if (path === null) {
@@ -165,7 +171,8 @@ export class BackendClient {
     }
     const type = await this.repositoryType(path)
     await this.selectBrowserRepository(
-      type.kind === 'regular' ? type.topLevelWorkingDirectory : null
+      type.kind === 'regular' ? type.topLevelWorkingDirectory : null,
+      true
     )
   }
 

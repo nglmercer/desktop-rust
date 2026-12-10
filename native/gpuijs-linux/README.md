@@ -96,6 +96,17 @@ That is the complete normal workflow. The launcher:
 
 No gpuijs clone, patch application, manual token extraction, backend command, or Vulkan variable is required. The pinned host embeds the gpuijs JavaScript runtime, so Cargo is the only host installation step. It uses Cargo's faster debug profile and strips the installed binary, keeping the cached host small without a long release compile. Bun must still be installed because the host runs the TypeScript harness through Bun.
 
+### Open an existing GPUiJS profile
+
+```sh
+GPUIJS_DATA_DIR=/path/to/gpuijs-profile pnpm start:gpui
+```
+
+Quit any running GPUiJS instance before switching profiles. A second launch
+forwards to the running instance. If the profile includes a private copy of
+WebView credentials, the backend reads it and uses its normal store for new or
+rotated credentials.
+
 To open a repository directly:
 
 ```sh

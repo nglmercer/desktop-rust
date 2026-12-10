@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -22,6 +24,7 @@ declare global {
   var __GPUIJS_DEBUG_MENU__: boolean
   var __GPUIJS_PATHS__: Record<string, string>
   var __GPUIJS_WINDOW__: IGpuijsWindow
+  var __GPUIJS_GUID__: { get(): string; save(value: string): void }
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -53,6 +56,29 @@ process.env.GPUIJS_DATA_DIR ??= path.join(
   process.env.HOME ?? '/tmp',
   '.local/share/gpuijs-desktop'
 )
+const guidFile = path.join(process.env.GPUIJS_DATA_DIR, 'host', 'guid')
+function saveGuid(value: string) {
+  mkdirSync(path.dirname(guidFile), { recursive: true, mode: 0o700 })
+  const temporary = `${guidFile}.${randomUUID()}.tmp`
+  writeFileSync(temporary, value, { mode: 0o600, flag: 'wx' })
+  try {
+    renameSync(temporary, guidFile)
+  } catch (error) {
+    try {
+      unlinkSync(temporary)
+    } catch {}
+    throw error
+  }
+}
+globalThis.__GPUIJS_GUID__ = {
+  get() {
+    if (existsSync(guidFile)) return readFileSync(guidFile, 'utf8').trim()
+    const guid = randomUUID()
+    saveGuid(guid)
+    return guid
+  },
+  save: saveGuid,
+}
 
 const initialUrls = [
   ...(process.env.GPUIJS_APP_URL ? [process.env.GPUIJS_APP_URL] : []),
