@@ -42,10 +42,7 @@ export class Draggable extends React.Component<IDraggableProps> {
   private hasDragEnded: boolean = false
   private dragElement: HTMLElement | null = null
   private elemBelow: Element | null = null
-  // Default offset to place the cursor slightly above the top left corner of
-  // the drag element. Note: if placed at (0,0) or cursor is inside the
-  // dragElement then elemBelow will always return the dragElement and cannot
-  // detect drop targets or scroll elements.
+  // Place the drag preview slightly below the cursor.
   private verticalOffset: number = __DARWIN__ ? 32 : 15
 
   public componentDidMount() {
@@ -96,7 +93,7 @@ export class Draggable extends React.Component<IDraggableProps> {
       return
     }
     this.hasDragEnded = false
-    document.onmouseup = this.handleDragEndEvent
+    document.addEventListener('mouseup', this.handleDragEndEvent)
     await sleep(100)
     if (this.hasDragEnded) {
       return
@@ -114,10 +111,6 @@ export class Draggable extends React.Component<IDraggableProps> {
    * just clicking a draggable element.
    */
   private onMouseMove = (moveEvent: MouseEvent) => {
-    if (this.hasDragEnded) {
-      this.onDragEnd()
-      return
-    }
     // start drag
     if (!this.hasDragStarted) {
       this.props.onRenderDragElement()
@@ -133,11 +126,19 @@ export class Draggable extends React.Component<IDraggableProps> {
       this.dragElement.style.top = moveEvent.pageY + this.verticalOffset + 'px'
     }
 
-    // inspect element mouse is is hovering over
-    this.elemBelow = document.elementFromPoint(
-      moveEvent.clientX,
-      moveEvent.clientY
-    )
+    if (
+      Reflect.get(window, '__GPUIJS_NATIVE__') === true ||
+      typeof document.elementFromPoint !== 'function'
+    ) {
+      // GPUiJS already hit-tested this event, so avoid a synchronous layout read.
+      const { target } = moveEvent
+      this.elemBelow = target instanceof Element ? target : null
+    } else {
+      this.elemBelow = document.elementFromPoint(
+        moveEvent.clientX,
+        moveEvent.clientY
+      )
+    }
 
     if (this.elemBelow === null) {
       mouseScroller.clearScrollTimer()
@@ -152,11 +153,13 @@ export class Draggable extends React.Component<IDraggableProps> {
    */
   private handleDragEndEvent = () => {
     this.hasDragEnded = true
+    document.removeEventListener('mouseup', this.handleDragEndEvent)
+    document.removeEventListener('mousemove', this.onMouseMove)
+    window.removeEventListener('keyup', this.onKeyUp)
     if (this.hasDragStarted) {
+      this.hasDragStarted = false
       this.onDragEnd()
     }
-    document.onmouseup = null
-    window.removeEventListener('keyup', this.onKeyUp)
   }
 
   private onKeyUp = (event: KeyboardEvent) => {
@@ -167,13 +170,11 @@ export class Draggable extends React.Component<IDraggableProps> {
   }
 
   private onDragEnd(): void {
-    document.removeEventListener('mousemove', this.onMouseMove)
     mouseScroller.clearScrollTimer()
     this.props.onRemoveDragElement()
-    if (this.props.onDragEnd !== undefined) {
-      this.props.onDragEnd(this.getLastElemBelowDropTarget())
-    }
-    dragAndDropManager.dragEnded(this.getLastElemBelowDropTarget())
+    const dropTarget = this.getLastElemBelowDropTarget()
+    this.props.onDragEnd?.(dropTarget)
+    dragAndDropManager.dragEnded(dropTarget)
   }
 
   /**

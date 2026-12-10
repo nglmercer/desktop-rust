@@ -175,9 +175,17 @@ async function renderHistory(t: TestContext) {
     }
     const draggable = rows[0].querySelector('.draggable')
     assert.ok(draggable)
-    fireEvent.mouseDown(draggable, { button: 0 })
-    assert.strictEqual(document.onmouseup === null, locked)
-    fireEvent.mouseUp(document)
+    const addEventListener = vi.spyOn(document, 'addEventListener')
+    try {
+      fireEvent.mouseDown(draggable, { button: 0 })
+      assert.strictEqual(
+        addEventListener.mock.calls.some(([type]) => type === 'mouseup'),
+        !locked
+      )
+    } finally {
+      fireEvent.mouseUp(document)
+      addEventListener.mockRestore()
+    }
   }
   return {
     ...h,
