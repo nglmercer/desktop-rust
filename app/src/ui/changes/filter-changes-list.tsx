@@ -165,6 +165,7 @@ interface IFilterChangesListProps {
   readonly dispatcher: Dispatcher
   readonly availableWidth: number
   readonly isCommitting: boolean
+  readonly isRepositoryMutationLocked: boolean
   readonly hookProgress: HookProgress | null
   readonly onShowCommitProgress?: (() => void) | undefined
   readonly isGeneratingCommitMessage: boolean
@@ -330,6 +331,10 @@ export class FilterChangesList extends React.Component<
   private filterListRef =
     React.createRef<AugmentedSectionFilterList<IChangesListItem>>()
 
+  private get mutationsLocked() {
+    return this.props.isCommitting || this.props.isRepositoryMutationLocked
+  }
+
   /** Compute the 'Include All' checkbox value */
   private getCheckAllValue = memoizeOne(
     (
@@ -436,12 +441,7 @@ export class FilterChangesList extends React.Component<
     changeListItem: IChangesListItem,
     matches: IMatches
   ): React.JSX.Element | null => {
-    const {
-      rebaseConflictState,
-      isCommitting,
-      onIncludeChanged,
-      availableWidth,
-    } = this.props
+    const { rebaseConflictState, onIncludeChanged, availableWidth } = this.props
 
     const file = changeListItem.change
     const selection = file.selection.getSelectionType()
@@ -472,7 +472,9 @@ export class FilterChangesList extends React.Component<
         : includeAll
 
     const disableSelection =
-      isCommitting || rebaseConflictState !== null || isUncommittableSubmodule
+      this.mutationsLocked ||
+      rebaseConflictState !== null ||
+      isUncommittableSubmodule
 
     const checkboxTooltip = isUncommittableSubmodule
       ? 'This submodule change cannot be added to a commit in this repository because it contains changes that have not been committed.'
@@ -557,7 +559,7 @@ export class FilterChangesList extends React.Component<
     event.preventDefault()
 
     // need to preserve the working directory state while dealing with conflicts
-    if (this.props.rebaseConflictState !== null || this.props.isCommitting) {
+    if (this.props.rebaseConflictState !== null || this.mutationsLocked) {
       return
     }
 
@@ -868,7 +870,7 @@ export class FilterChangesList extends React.Component<
   ) => {
     const file = item.change
 
-    if (this.props.isCommitting) {
+    if (this.mutationsLocked) {
       return
     }
 
@@ -1249,10 +1251,7 @@ export class FilterChangesList extends React.Component<
   ) => {
     // The commit is already in-flight but this check prevents the
     // user from changing selection.
-    if (
-      this.props.isCommitting &&
-      (event.key === 'Enter' || event.key === ' ')
-    ) {
+    if (this.mutationsLocked && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault()
     }
 
@@ -1356,7 +1355,7 @@ export class FilterChangesList extends React.Component<
   }
 
   private renderCheckBoxRow = () => {
-    const { workingDirectory, rebaseConflictState, isCommitting } = this.props
+    const { workingDirectory, rebaseConflictState } = this.props
     const { files } = workingDirectory
 
     const visibleFiles = this.state.filteredItems.size
@@ -1368,7 +1367,7 @@ export class FilterChangesList extends React.Component<
     )
 
     const disableAllCheckbox =
-      files.length === 0 || isCommitting || rebaseConflictState !== null
+      files.length === 0 || this.mutationsLocked || rebaseConflictState !== null
 
     const checkAllLabel = `${
       visibleFiles !== files.length ? `${formatNumber(visibleFiles)} of ` : ''
@@ -1437,7 +1436,7 @@ export class FilterChangesList extends React.Component<
   }
 
   public render() {
-    const { workingDirectory, isCommitting } = this.props
+    const { workingDirectory } = this.props
 
     return (
       <>
@@ -1476,7 +1475,7 @@ export class FilterChangesList extends React.Component<
             }
             invalidationProps={{
               workingDirectory: workingDirectory,
-              isCommitting: isCommitting,
+              isCommitting: this.mutationsLocked,
               focusedRow: this.state.focusedRow,
               showChangesFilter: this.props.showChangesFilter,
               filterNewFiles: this.props.fileListFilter.isNewFile,

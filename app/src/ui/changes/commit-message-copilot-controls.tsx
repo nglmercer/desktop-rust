@@ -11,6 +11,7 @@ import {
   canCancelCommitMessageGeneration,
   isCoAuthorInputEnabled,
   isCopilotButtonEnabled,
+  isCopilotGenerationLocked,
 } from './commit-message-helpers'
 
 export function renderCopilotButton(
@@ -57,6 +58,7 @@ export function renderCopilotButton(
         disabled={
           isCommitting === true ||
           isCreatingCopilotAssistedCommits === true ||
+          isCopilotGenerationLocked(props) ||
           (isGeneratingCommitMessage === true &&
             !canCancelGenerateCommitMessage) ||
           (!isGeneratingCommitMessage && noChangesAvailable)

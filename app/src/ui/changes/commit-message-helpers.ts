@@ -126,6 +126,15 @@ export function isCommitMessageBusy(props: ICommitMessageProps) {
   )
 }
 
+/** Whether retained assisted-commit ownership blocks starting another Copilot read. */
+export function isCopilotGenerationLocked(props: ICommitMessageProps) {
+  return (
+    props.repositoryMutationBlocked === true ||
+    (props.assistedCommitState !== undefined &&
+      isAssistedCommitRepositoryLocked(props.assistedCommitState))
+  )
+}
+
 export function isCoAuthorInputEnabled(props: ICommitMessageProps) {
   return props.repository.gitHubRepository !== null
 }

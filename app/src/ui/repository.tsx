@@ -289,13 +289,7 @@ export class RepositoryView extends React.Component<
         issuesStore={this.props.issuesStore}
         availableWidth={availableWidth}
         gitHubUserStore={this.props.gitHubUserStore}
-        isCommitting={
-          this.props.state.isCommitting ||
-          isRepositoryAffectedByAssistedCommit(this.props.repository.path) ||
-          isAssistedCommitRepositoryLocked(
-            this.props.state.changesState.assistedCommit
-          )
-        }
+        isCommitting={this.props.state.isCommitting}
         hookProgress={this.props.state.hookProgress}
         onShowCommitProgress={
           this.props.state.subscribeToCommitOutput
@@ -615,8 +609,8 @@ export class RepositoryView extends React.Component<
           dispatcher={this.props.dispatcher}
           file={selectedFile}
           diff={diff}
-          isCommitting={
-            this.props.state.isCommitting ||
+          isCommitting={this.props.state.isCommitting}
+          isRepositoryMutationLocked={
             isRepositoryAffectedByAssistedCommit(this.props.repository.path) ||
             isAssistedCommitRepositoryLocked(
               this.props.state.changesState.assistedCommit

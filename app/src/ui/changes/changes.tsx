@@ -21,6 +21,8 @@ interface IChangesProps {
 
   /** Whether a commit is in progress */
   readonly isCommitting: boolean
+  /** Whether an assisted commit retains repository mutation ownership. */
+  readonly isRepositoryMutationLocked?: boolean
   readonly hideWhitespaceInDiff: boolean
 
   /**
@@ -63,7 +65,11 @@ export class Changes extends React.Component<IChangesProps, {}> {
    * progress or if the user has opted to hide whitespace changes.
    */
   private get lineSelectionDisabled() {
-    return this.props.isCommitting || this.props.hideWhitespaceInDiff
+    return (
+      this.props.isCommitting ||
+      this.props.isRepositoryMutationLocked === true ||
+      this.props.hideWhitespaceInDiff
+    )
   }
 
   private onDiffLineIncludeChanged = (selection: DiffSelection) => {

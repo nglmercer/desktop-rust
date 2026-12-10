@@ -69,6 +69,7 @@ import {
   isCopilotAssistedCommitAvailable,
   isCopilotButtonEnabled,
   isCopilotCommitMode,
+  isCopilotGenerationLocked,
 } from './commit-message-helpers'
 import {
   getRepoRulesBranchNameFailures,
@@ -946,7 +947,8 @@ export class CommitMessage extends React.Component<
 
     if (
       this.props.isCommitting ||
-      this.props.isCreatingCopilotAssistedCommits
+      this.props.isCreatingCopilotAssistedCommits ||
+      isCopilotGenerationLocked(this.props)
     ) {
       return
     }

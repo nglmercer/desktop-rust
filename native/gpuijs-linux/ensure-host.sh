@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Pinned so every machine runs the same known-good Linux gpuijs host.
-rev=${GPUIJS_HOST_REV:-34f57bd411c36b8a8baea9c154a3130699769460}
+rev=${GPUIJS_HOST_REV:-fc0378030c385a5cee862af6ac7cdbb622b79bbc}
 git_url=${GPUIJS_HOST_GIT:-https://github.com/nglmercer/gpuijs.git}
 cache_home=${XDG_CACHE_HOME:-$HOME/.cache}
 install_root=${GPUIJS_HOST_ROOT:-$cache_home/desktop-rust/gpuijs-host/$rev}

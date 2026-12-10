@@ -89,7 +89,7 @@ pnpm start:gpui
 That is the complete normal workflow. The launcher:
 
 1. builds the renderer and Rust backend when needed;
-2. installs the pinned Linux gpuijs host on first use with `cargo install --locked --debug --git https://github.com/nglmercer/gpuijs.git --rev a60c119cc141e899daef927b6bc63aef9ff623d2`;
+2. installs the pinned Linux gpuijs host on first use with `cargo install --locked --debug --git https://github.com/nglmercer/gpuijs.git --rev 13f77787958a0730966c6323385d48c432286138`;
 3. registers a user-local desktop-file handler for the OAuth callback scheme used by the current renderer build;
 4. starts the backend on a free local port;
 5. opens the native gpuijs window.

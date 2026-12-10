@@ -38,7 +38,10 @@ import { Emoji } from '../../lib/emoji'
 import { FilterChangesList } from './filter-changes-list'
 import { HookProgress } from '../../lib/git'
 import { ICopilotAssistedCommitRequest } from '../../models/copilot-assisted-commit'
-import { isAssistedCommitRunBusy } from '../../models/assisted-commit-run'
+import {
+  isAssistedCommitRepositoryLocked,
+  isAssistedCommitRunBusy,
+} from '../../models/assisted-commit-run'
 import { isRepositoryAffectedByAssistedCommit } from '../../lib/git/repository-operation'
 import { DiscardRecovery } from './discard-recovery'
 
@@ -137,6 +140,13 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
   private changesListRef = React.createRef<FilterChangesList>()
   private undoCommitTransitionNodeRef: React.RefObject<HTMLDivElement | null> =
     { current: null }
+
+  private get isAssistedCommitMutationLocked() {
+    return (
+      isRepositoryAffectedByAssistedCommit(this.props.repository.path) ||
+      isAssistedCommitRepositoryLocked(this.props.changes.assistedCommit)
+    )
+  }
 
   public constructor(props: IChangesSidebarProps) {
     super(props)
@@ -404,7 +414,9 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
             commit={commit}
             onUndo={this.onUndo}
             emoji={this.props.emoji}
-            isCommitting={this.props.isCommitting}
+            isCommitting={
+              this.props.isCommitting || this.isAssistedCommitMutationLocked
+            }
             rootRef={this.undoCommitTransitionNodeRef}
           />
         </CSSTransition>
@@ -515,6 +527,7 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
           onIgnoreFile={this.onIgnoreFile}
           onIgnorePattern={this.onIgnorePattern}
           isCommitting={this.props.isCommitting}
+          isRepositoryMutationLocked={this.isAssistedCommitMutationLocked}
           hookProgress={this.props.hookProgress}
           onShowCommitProgress={this.props.onShowCommitProgress}
           isGeneratingCommitMessage={this.props.isGeneratingCommitMessage}
@@ -549,7 +562,11 @@ export class ChangesSidebar extends React.Component<IChangesSidebarProps, {}> {
           key={this.props.repository.path}
           repository={this.props.repository}
           dispatcher={this.props.dispatcher}
-          disabled={this.props.isShowingModal || this.props.isCommitting}
+          disabled={
+            this.props.isShowingModal ||
+            this.props.isCommitting ||
+            this.isAssistedCommitMutationLocked
+          }
         />
       </div>
     )
