@@ -177,6 +177,8 @@ enum GitInfoOperation {
     },
     CloneDestinationStatus {
         path: String,
+        #[serde(default)]
+        url: Option<String>,
     },
     ParseWindowsIntegrationArguments {
         arguments: String,
@@ -972,7 +974,7 @@ impl Backend {
                             GitInfoOperation::AvailableTerminals {} => desktop_backend::available_terminals().await,
                             GitInfoOperation::ReleaseChangelog { channel, limit } => desktop_backend::release_changelog(channel, limit).await,
                             GitInfoOperation::ValidateCustomIntegration { path } => desktop_backend::validate_custom_integration_path(path).await,
-                            GitInfoOperation::CloneDestinationStatus { path } => desktop_backend::clone_destination_status(Path::new(&path)).await.map(|status| serde_json::json!(status)),
+                            GitInfoOperation::CloneDestinationStatus { path, url } => desktop_backend::clone_destination_status_for_url(Path::new(&path), url.as_deref()).await.map(|status| serde_json::json!(status)),
                             GitInfoOperation::ParseWindowsIntegrationArguments { arguments } => desktop_backend::parse_windows_integration_arguments(arguments).await.map(|args| serde_json::json!(args)),
                             GitInfoOperation::ResolveMacosAppPath { bundle_id } => desktop_backend::resolve_macos_app_path(bundle_id).await.map(serde_json::Value::String),
                             GitInfoOperation::GitForWindowsInstallPath {} => desktop_backend::git_for_windows_install_path().await,

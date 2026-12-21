@@ -761,7 +761,13 @@ export class CloneRepository extends React.Component<
       {
         // This is a UI hint only; Git still checks the destination when it
         // starts, as files or links can change after this request completes.
-        const status = await backend().cloneDestinationStatus(path)
+        // `existing_clone` (a complete clone of the entered URL already
+        // in this folder) is allowed through: cloning then imports it
+        // instead of failing on the non-empty destination.
+        const status = await backend().cloneDestinationStatus(
+          path,
+          this.getSelectedTabState().url
+        )
         if (status === 'dangling_symlink') {
           return new Error(
             'A broken symbolic link already exists at this path. Choose a different folder.'

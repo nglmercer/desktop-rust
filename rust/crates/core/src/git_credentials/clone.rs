@@ -302,6 +302,18 @@ struct BrokerHome {
 
 impl Drop for BrokerHome {
     fn drop(&mut self) {
+        // On Linux `cleanup` is the real path while `directory` is the
+        // pinned /proc/self/fd path: removing through the magic link
+        // empties the directory but cannot remove the link itself,
+        // leaking an empty broker directory per clone. Verify the real
+        // path still resolves to the pinned inode before removing it,
+        // so a swapped-in replacement is left alone.
+        if self.cleanup != self.directory
+            && std::fs::canonicalize(&self.cleanup).ok()
+                != std::fs::canonicalize(&self.directory).ok()
+        {
+            return;
+        }
         let _ = std::fs::remove_dir_all(&self.cleanup);
     }
 }
@@ -335,8 +347,8 @@ async fn create_broker_home(parent: &Path) -> Result<BrokerHome> {
         );
         Ok(BrokerHome {
             _handles: vec![parent_handle, handle],
-            directory: pinned_home.clone(),
-            cleanup: pinned_home,
+            directory: pinned_home,
+            cleanup: parent.join(&name),
         })
     }
     #[cfg(not(any(target_os = "linux", target_os = "android")))]

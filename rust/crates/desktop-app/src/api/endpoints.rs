@@ -62,8 +62,11 @@ pub fn get_oauth_authorization_url(endpoint: &str, state: &str, login: Option<&s
     let html = get_html_url(endpoint);
     let client_id = std::env::var("DESKTOP_OAUTH_CLIENT_ID")
         .unwrap_or_else(|_| "de0e3c7e9973e1c4dd77".to_string());
+    // `read:org` must stay in step with the renderer's OAuth scopes:
+    // without it, organization repositories of private memberships are
+    // invisible to `/user/repos?affiliation=organization_member`.
     let mut url = format!(
-        "{html}/login/oauth/authorize?client_id={client_id}&scope=repo%20user:email&state={state}"
+        "{html}/login/oauth/authorize?client_id={client_id}&scope=repo%20user:email%20read:org&state={state}"
     );
     if let Some(login) = login {
         url.push_str(&format!("&login={login}"));
@@ -115,5 +118,16 @@ mod tests {
             "https://github.acme.com/api/v3"
         );
         assert_eq!(get_html_url(DOTCOM_API_ENDPOINT), "https://github.com");
+    }
+
+    #[test]
+    fn oauth_authorization_requests_read_org_scope() {
+        // Without `read:org`, repositories of organizations with private
+        // membership never appear in the clone list.
+        let url = get_oauth_authorization_url(DOTCOM_API_ENDPOINT, "state", None);
+        assert!(
+            url.contains("scope=repo%20user:email%20read:org"),
+            "missing read:org scope: {url}"
+        );
     }
 }

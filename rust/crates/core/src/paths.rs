@@ -43,6 +43,148 @@ pub fn user_host_path(path: GitPath) -> Result<PathBuf> {
     Ok(lexically_normal(absolute))
 }
 
+/// Compare a requested clone URL with an existing clone's `origin` URL.
+///
+/// HTTPS, SSH (`ssh://…` and scp-like `git@host:owner/repo`), and the
+/// `owner/name` shortcut the clone dialog accepts all denote the same
+/// repository once scheme, userinfo, default ports, a trailing slash and
+/// a `.git` suffix are normalized. GitHub-style hosts compare paths
+/// case-insensitively; other hosts keep path case. Local paths compare
+/// literally after trailing-slash trimming.
+pub(crate) fn clone_urls_match(requested: &str, remote: &str) -> bool {
+    fn normalized(value: &str) -> Option<(String, String)> {
+        let value = value.trim().trim_end_matches('/');
+        if value.is_empty() {
+            return None;
+        }
+        let (host, path) = if let Some((scheme, rest)) = value.split_once("://") {
+            let (authority, path) = rest.split_once('/')?;
+            let authority = authority.rsplit('@').next().unwrap_or(authority);
+            let default_port = match scheme.to_ascii_lowercase().as_str() {
+                "https" => Some("443"),
+                "http" => Some("80"),
+                "ssh" | "git" => Some("22"),
+                _ => None,
+            };
+            let host = match authority.rsplit_once(':') {
+                Some((host, port))
+                    if !host.is_empty()
+                        && port.bytes().all(|byte| byte.is_ascii_digit())
+                        && default_port == Some(port) =>
+                {
+                    host
+                }
+                _ => authority,
+            };
+            (host.to_ascii_lowercase(), path)
+        } else if let Some((authority, path)) = value.split_once(':') {
+            // scp-like SSH syntax: user@host:owner/repo
+            let host = authority.rsplit('@').next().unwrap_or(authority);
+            if host.is_empty() || host.contains('/') || !value.contains('@') || path.is_empty() {
+                return None;
+            }
+            (host.to_ascii_lowercase(), path)
+        } else if !value.starts_with('/') && !value.starts_with('.') {
+            // `owner/name` shortcut entered in the clone dialog.
+            ("".to_owned(), value)
+        } else {
+            return None;
+        };
+        let path = path.trim_matches('/');
+        if path.is_empty() {
+            return None;
+        }
+        let path = match path.rsplit_once('/') {
+            Some((dir, name)) => {
+                let name = if name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".git")
+                {
+                    &name[..name.len() - 4]
+                } else {
+                    name
+                };
+                format!("{dir}/{name}")
+            }
+            None => path.strip_suffix(".git").unwrap_or(path).to_owned(),
+        };
+        let githubish = host.is_empty()
+            || host == "github.com"
+            || host.ends_with(".ghe.com")
+            || host.ends_with(".githubusercontent.com");
+        let path = if githubish {
+            path.to_ascii_lowercase()
+        } else {
+            path
+        };
+        Some((host, path))
+    }
+
+    match (normalized(requested), normalized(remote)) {
+        (Some((host_a, path_a)), Some((host_b, path_b))) => {
+            path_a == path_b && (host_a == host_b || host_a.is_empty() || host_b.is_empty())
+        }
+        _ => requested.trim_end_matches('/') == remote.trim_end_matches('/'),
+    }
+}
+
+async fn git_output_text(path: &Path, arguments: &[&str]) -> Option<String> {
+    let output = crate::process::run(path, &crate::args(arguments))
+        .await
+        .ok()?;
+    if output.code != 0 {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// Whether `path` is already a complete clone of `url`: its working-tree
+/// root is exactly `path`, its `origin` matches `url`, and it has a
+/// `HEAD` commit. A subdirectory of some other repository, a repository
+/// of a different origin, and a partial clone do not qualify.
+pub async fn destination_is_clone_of(path: &Path, url: &str) -> Result<bool> {
+    if !path.is_absolute() {
+        bail!("clone destination must be absolute");
+    }
+    let canonical = match tokio::fs::canonicalize(path).await {
+        Ok(path) => crate::display_canonical(path),
+        Err(_) => return Ok(false),
+    };
+    let Ok(repository) = crate::Repository::open(&canonical).await else {
+        return Ok(false);
+    };
+    if repository.path() != canonical {
+        return Ok(false);
+    }
+    let Some(origin) = git_output_text(&canonical, &["config", "--get", "remote.origin.url"]).await
+    else {
+        return Ok(false);
+    };
+    if !clone_urls_match(url, &origin) {
+        return Ok(false);
+    }
+    Ok(
+        git_output_text(&canonical, &["rev-parse", "--verify", "-q", "HEAD"])
+            .await
+            .is_some(),
+    )
+}
+
+/// Destination status that recognizes a complete existing clone of `url`
+/// so the clone dialog can import it instead of rejecting the folder.
+pub async fn clone_destination_status_for_url(
+    path: &Path,
+    url: Option<&str>,
+) -> Result<&'static str> {
+    let status = clone_destination_status(path).await?;
+    if status == "not_empty"
+        && let Some(url) = url
+        && destination_is_clone_of(path, url).await.unwrap_or(false)
+    {
+        return Ok("existing_clone");
+    }
+    Ok(status)
+}
+
 /// Check a directory without requiring a selected repository.
 pub async fn directory_exists(path: &Path) -> Result<bool> {
     if !path.is_absolute() {
@@ -347,7 +489,7 @@ mod clone_destination_tests {
 
 #[cfg(test)]
 mod user_path_tests {
-    use super::{lexically_normal, user_host_path};
+    use super::{clone_urls_match, lexically_normal, user_host_path};
     use crate::GitPath;
     use std::path::PathBuf;
 
@@ -372,5 +514,54 @@ mod user_path_tests {
     fn absolute_user_paths_are_normalized_without_canonicalization() {
         let resolved = user_host_path(GitPath::Text("/tmp/../alpha".into())).unwrap();
         assert_eq!(resolved, PathBuf::from("/alpha"));
+    }
+
+    #[test]
+    fn clone_urls_match_across_spellings_of_the_same_repository() {
+        for (requested, remote) in [
+            (
+                "https://github.com/Owner/Repo",
+                "https://github.com/owner/repo.git",
+            ),
+            (
+                "https://github.com/owner/repo/",
+                "git@github.com:owner/repo.git",
+            ),
+            ("owner/repo", "https://github.com/owner/repo.git"),
+            (
+                "ssh://git@github.com/owner/repo.git",
+                "https://github.com:443/owner/repo",
+            ),
+            ("/tmp/source", "/tmp/source/"),
+            (
+                "https://example.com/Team/Repo",
+                "https://example.com/Team/Repo.git",
+            ),
+        ] {
+            assert!(
+                clone_urls_match(requested, remote),
+                "{requested} should match {remote}"
+            );
+        }
+        for (requested, remote) in [
+            (
+                "https://github.com/owner/repo",
+                "https://github.com/owner/other",
+            ),
+            (
+                "https://github.com/owner/repo",
+                "https://gitlab.example.com/owner/repo",
+            ),
+            (
+                "https://example.com/Team/Repo",
+                "https://example.com/team/repo",
+            ),
+            ("/tmp/source", "/tmp/other"),
+        ] {
+            assert!(
+                !clone_urls_match(requested, remote),
+                "{requested} must not match {remote}"
+            );
+        }
     }
 }

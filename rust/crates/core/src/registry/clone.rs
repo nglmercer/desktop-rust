@@ -600,6 +600,15 @@ pub async fn clone_repository_with_options(
     #[cfg(not(windows))]
     let app_data: Option<PathBuf> = None;
     ensure_ordinary_clone_destination(path, Some(&home), app_data.as_deref())?;
+    // A complete clone of this URL already sitting at the destination (a
+    // manual `git clone`, or a previous attempt whose post-clone steps
+    // failed) is imported instead of failing on the non-empty folder. A
+    // partial clone with a matching origin is repaired by fetching and
+    // checking out; under a selected account the repair stays local
+    // (checkout only) so its brokered credentials are never bypassed.
+    if let Some(repository) = existing_clone_import(path, url, &options).await {
+        return Ok(repository);
+    }
     let destination = prepare_destination(path)?;
     // Check the resolved destination again after creating missing parents. Git
     // still owns the final operation and independent writers can race it.
@@ -824,7 +833,7 @@ pub(crate) fn clone_failure_message(output: &process::RawOutput) -> &'static str
             | "ssh_permission_denied"
             | "ssh_key_unverified",
         ) => "Clone authentication failed. Check your credentials and access to the repository.",
-        Some("host_resolution_failed" | "host_down") => {
+        Some("host_resolution_failed" | "host_down" | "host_connect_timeout") => {
             "The remote host could not be reached. Check your connection and remote URL."
         }
         Some("remote_disconnection") => {
@@ -846,6 +855,116 @@ pub(crate) fn clone_failure_message(output: &process::RawOutput) -> &'static str
         }
         _ => "Clone failed. Check the remote and destination before retrying.",
     }
+}
+
+async fn existing_git_text(path: &Path, arguments: &[&str]) -> Option<String> {
+    let output = process::run(path, &args(arguments)).await.ok()?;
+    if output.code != 0 {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!text.is_empty()).then_some(text)
+}
+
+/// Import a destination that already holds this repository, or repair a
+/// partial clone of it. Returns `None` whenever the destination is not a
+/// repository for `url`, leaving the ordinary destination checks (and
+/// their errors) untouched.
+async fn existing_clone_import(
+    path: &Path,
+    url: &str,
+    options: &CloneOptions,
+) -> Option<Repository> {
+    let candidate = canonical_clone_candidate(path).ok()?;
+    if !candidate.is_dir() {
+        return None;
+    }
+    if crate::destination_is_clone_of(&candidate, url)
+        .await
+        .unwrap_or(false)
+    {
+        return Repository::open(&candidate).await.ok();
+    }
+    let repository = Repository::open(&candidate).await.ok()?;
+    if repository.path() != candidate {
+        return None;
+    }
+    match existing_git_text(&candidate, &["config", "--get", "remote.origin.url"]).await {
+        Some(origin) if !crate::paths::clone_urls_match(url, &origin) => return None,
+        Some(_) => {}
+        None => {
+            let added = process::run_git(
+                &candidate,
+                &args(&["remote", "add", "origin", url]),
+                None,
+                None,
+            )
+            .await
+            .ok()?;
+            if added.code != 0 {
+                return None;
+            }
+        }
+    }
+    if existing_git_text(&candidate, &["rev-parse", "--verify", "-q", "HEAD"])
+        .await
+        .is_some()
+    {
+        // A checked-out repository whose origin does not match (handled
+        // above) or that failed the completeness check for another
+        // reason is not rewritten behind the caller's back.
+        return None;
+    }
+    // Repair is fetch + checkout work. Fetching with a selected account
+    // would bypass its credential broker, so account clones only repair
+    // when the objects are already on disk and checkout stays local.
+    if options.account.is_none() {
+        let fetched = process::run_git(
+            &candidate,
+            &args(&["fetch", "--prune", "origin"]),
+            None,
+            None,
+        )
+        .await
+        .ok()?;
+        if fetched.code != 0 {
+            return None;
+        }
+    }
+    let branch = match &options.branch {
+        Some(branch) => Some(branch.clone()),
+        None => existing_git_text(
+            &candidate,
+            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        )
+        .await
+        .map(|name| name.strip_prefix("origin/").unwrap_or(&name).to_owned()),
+    };
+    let checked_out = match &branch {
+        Some(branch) => process::run_git(
+            &candidate,
+            &args(&["checkout", "-f", "-B", branch, &format!("origin/{branch}")]),
+            None,
+            None,
+        )
+        .await
+        .ok()?,
+        None => process::run_git(
+            &candidate,
+            &args(&["checkout", "-f", "FETCH_HEAD"]),
+            None,
+            None,
+        )
+        .await
+        .ok()?,
+    };
+    if checked_out.code != 0 {
+        return None;
+    }
+    existing_git_text(&candidate, &["rev-parse", "--verify", "-q", "HEAD"])
+        .await
+        .as_ref()?;
+    Repository::open(&candidate).await.ok()
 }
 
 pub(super) fn prepare_destination(path: &Path) -> Result<PathBuf> {

@@ -666,9 +666,15 @@ async fn execute(
         ApplicationOperation::Management(PathExists { path }) => Ok(serde_json::json!(
             desktop_core::path_exists(&desktop_core::user_host_path(path)?).await?
         )),
-        ApplicationOperation::Management(CloneDestinationStatus { path }) => Ok(serde_json::json!(
-            desktop_core::clone_destination_status(&desktop_core::directory_path(path)?).await?
-        )),
+        ApplicationOperation::Management(CloneDestinationStatus { path, url }) => {
+            Ok(serde_json::json!(
+                desktop_core::clone_destination_status_for_url(
+                    &desktop_core::directory_path(path)?,
+                    url.as_deref(),
+                )
+                .await?
+            ))
+        }
         ApplicationOperation::Management(CanonicalMutationPath { path }) => Ok(serde_json::json!(
             desktop_core::canonical_mutation_path(&desktop_core::directory_path(path)?).await?
         )),

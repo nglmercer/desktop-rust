@@ -128,8 +128,8 @@ mod settings;
 mod shared_index_backup;
 mod storage;
 pub use paths::{
-    canonical_mutation_path, clone_destination_status, directory_exists, directory_path,
-    path_exists, user_host_path,
+    canonical_mutation_path, clone_destination_status, clone_destination_status_for_url,
+    destination_is_clone_of, directory_exists, directory_path, path_exists, user_host_path,
 };
 mod submodules;
 mod worktrees;

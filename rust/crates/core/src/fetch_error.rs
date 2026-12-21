@@ -55,6 +55,11 @@ fn classify_stream(output: &[u8]) -> Option<&'static str> {
         && text.contains(": Host is down")
     {
         Some("host_down")
+    } else if text.contains("fatal: unable to access '")
+        && text.contains("Failed to connect to ")
+        && (text.contains("Connection timed out") || text.contains("Operation timed out"))
+    {
+        Some("host_connect_timeout")
     } else if text.contains("fatal: repository '") && text.contains("' not found") {
         Some("https_repository_not_found")
     } else if text.contains("ERROR: Repository not found") {
@@ -140,6 +145,10 @@ mod tests {
             (
                 "fatal: unable to access 'https://example.com': Failed to connect to example.com: Host is down",
                 "host_down",
+            ),
+            (
+                "fatal: unable to access 'https://example.com/repo.git/': Failed to connect to example.com port 443 after 20001 ms: Connection timed out",
+                "host_connect_timeout",
             ),
             (
                 "fatal: repository 'https://example.com/repo' not found",

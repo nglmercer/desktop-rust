@@ -143,15 +143,20 @@ impl ApiClient {
         )
     }
 
-    /// `/user/repos?affiliation=owner,collaborator` (Desktop's
-    /// `streamUserRepositories`), with `Link:` pagination.
+    /// `/user/repos?affiliation=owner,collaborator,organization_member`
+    /// (Desktop's `streamUserRepositories`), with `Link:` pagination.
+    /// `organization_member` is part of the API default and of the
+    /// renderer's split streams; without it, repositories owned by an
+    /// organization the user belongs to never appear.
     pub fn fetch_user_repositories(
         &self,
         endpoint: &str,
         token: &str,
     ) -> Result<Vec<ApiRepository>> {
         let mut all = Vec::new();
-        let mut path = "/user/repos?per_page=100&affiliation=owner,collaborator".to_string();
+        let mut path =
+            "/user/repos?per_page=100&affiliation=owner,collaborator,organization_member"
+                .to_string();
         for _ in 0..20 {
             let response =
                 self.request_raw(reqwest::Method::GET, endpoint, &path, Some(token), None)?;
@@ -633,6 +638,59 @@ mod tests {
             request.contains("authorization: Bearer secret-token")
                 || request.contains("Authorization: Bearer secret-token"),
             "missing bearer header: {request}"
+        );
+
+        let _ = std::fs::remove_dir_all(&store_dir);
+    }
+
+    /// Organization repositories only come back when the request asks for
+    /// the `organization_member` affiliation (the renderer's
+    /// `streamUserRepositories` relies on the API default, which includes
+    /// all three). Omitting it silently hides every repo owned by an
+    /// organization the user belongs to but does not own or collaborate on
+    /// directly.
+    #[test]
+    fn fetch_user_repositories_includes_organization_member_affiliation() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let body = r#"[{"name":"widget","full_name":"acme/widget","clone_url":"https://github.com/acme/widget.git","html_url":"https://github.com/acme/widget","owner":{"login":"acme","id":7,"type":"Organization"}}]"#;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut buf = [0u8; 4096];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let _ = tx.send(String::from_utf8_lossy(&buf[..read]).to_string());
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            use std::io::Write;
+            let _ = stream.write_all(response.as_bytes());
+        });
+
+        let endpoint = format!("http://127.0.0.1:{port}");
+        let store_dir = probe_dir("user-repos-org");
+        let secure = crate::storage::SecureStore::new(store_dir.clone()).unwrap();
+        let api = super::ApiClient::new(secure).unwrap();
+        let repos = api
+            .fetch_user_repositories(&endpoint, "secret-token")
+            .unwrap();
+        assert_eq!(repos.len(), 1);
+        assert_eq!(repos[0].full_name, "acme/widget");
+        assert_eq!(
+            repos[0].owner.as_ref().map(|owner| owner.login.as_str()),
+            Some("acme")
+        );
+
+        let request = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            request.starts_with(
+                "GET /user/repos?per_page=100&affiliation=owner,collaborator,organization_member "
+            ),
+            "organization repositories missing from affiliation: {request}"
         );
 
         let _ = std::fs::remove_dir_all(&store_dir);

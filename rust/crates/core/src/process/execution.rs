@@ -37,7 +37,25 @@ pub(super) struct LiveOutput {
     pub(super) clone_progress: bool,
     pub(super) emit_clone_progress: bool,
     pub(super) extra_redactions: Vec<Vec<u8>>,
+    /// Last clone-output activity (wall-clock millis), touched by the
+    /// output readers. Clone runs arm a stall watchdog on it: a GitHub
+    /// connection whose SYN is blackholed produces no output at all, and
+    /// neither `http.connectTimeout` (ignored by this Git/curl stack for
+    /// the connect phase) nor the process deadline bounds it usefully.
+    pub(super) activity: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
 }
+
+pub(super) fn activity_now_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Silence longer than this during a clone means the transport is stuck,
+/// not merely slow: Git emits progress lines continuously during real
+/// transfers, including server-side preparation phases for typical repos.
+const CLONE_STALL: Duration = Duration::from_secs(90);
 
 #[derive(Clone, Copy)]
 pub(super) enum OutputSlice {
@@ -52,6 +70,40 @@ pub(super) enum OutputSlice {
 )]
 pub(super) async fn run_command_inner(
     path: &Path,
+    command: Command,
+    args: &[OsString],
+    input: Option<Vec<u8>>,
+    output_limit: u64,
+    output_file: Option<tokio::fs::File>,
+    prefix_offset: Option<OutputSlice>,
+    input_file: Option<std::fs::File>,
+    live: Option<LiveOutput>,
+) -> Result<RawOutput> {
+    run_command_inner_with_timeout(
+        path,
+        command,
+        args,
+        input,
+        output_limit,
+        output_file,
+        prefix_offset,
+        input_file,
+        live,
+        Duration::from_secs(120),
+    )
+    .await
+}
+
+/// The 120-second backstop fits ordinary Git plumbing, but a clone is a
+/// long-running network transfer: callers pass the operation deadline
+/// instead so a slow-but-progressing clone is not killed mid-transfer
+/// (and a stalled one is bounded by the transport timeouts, not this).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Process I/O channels and limits have separate semantics"
+)]
+pub(super) async fn run_command_inner_with_timeout(
+    path: &Path,
     mut command: Command,
     args: &[OsString],
     input: Option<Vec<u8>>,
@@ -60,6 +112,7 @@ pub(super) async fn run_command_inner(
     prefix_offset: Option<OutputSlice>,
     input_file: Option<std::fs::File>,
     live: Option<LiveOutput>,
+    timeout: Duration,
 ) -> Result<RawOutput> {
     let cancellation = crate::cancellation::Cancellation::current();
     cancellation.check()?;
@@ -88,6 +141,10 @@ pub(super) async fn run_command_inner(
             format!("start {executable}; verify it is installed and available on PATH")
         })?;
     let mut group = ProcessGroup::new(&child);
+    let stall_activity = live
+        .as_ref()
+        .filter(|live| live.clone_progress)
+        .and_then(|live| live.activity.clone());
     let stdin = child.stdin.take();
     let stdout = child.stdout.take().context("capture stdout")?;
     let stderr = child.stderr.take().context("capture stderr")?;
@@ -186,6 +243,20 @@ pub(super) async fn run_command_inner(
             })
         };
         tokio::pin!(work);
+        let mut stall = Box::pin(async move {
+            if let Some(activity) = stall_activity {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    let last = activity.load(std::sync::atomic::Ordering::Relaxed);
+                    if activity_now_millis().saturating_sub(last) >= CLONE_STALL.as_millis() as u64
+                    {
+                        break;
+                    }
+                }
+            } else {
+                std::future::pending::<()>().await
+            }
+        });
         tokio::select! {
             biased;
             _ = cancellation.cancelled() => {
@@ -193,13 +264,27 @@ pub(super) async fn run_command_inner(
                 let _ = tokio::time::timeout(Duration::from_secs(2), &mut work).await;
                 Err(anyhow::anyhow!(cancellation.message()))
             },
-            _ = tokio::time::sleep(Duration::from_secs(120)) => {
+            _ = &mut stall => {
+                group.interrupt();
+                let _ = tokio::time::timeout(Duration::from_secs(2), &mut work).await;
+                Err(anyhow::anyhow!(format!(
+                    "Clone stalled: no progress from Git for {} seconds; check your connection and retry",
+                    CLONE_STALL.as_secs()
+                )))
+            },
+            _ = tokio::time::sleep(timeout) => {
                 group.interrupt();
                 let _ = tokio::time::timeout(Duration::from_secs(2), &mut work).await;
                 Err(anyhow::anyhow!(if cancellation.remote_mutation_started() {
-                    "Command exceeded 120 seconds; inspect GitHub before retrying: the remote mutation may have completed"
+                    format!(
+                        "Command exceeded {} seconds; inspect GitHub before retrying: the remote mutation may have completed",
+                        timeout.as_secs()
+                    )
                 } else {
-                    "Command exceeded 120 seconds; inspect repository state before retrying a mutation"
+                    format!(
+                        "Command exceeded {} seconds; inspect repository state before retrying a mutation",
+                        timeout.as_secs()
+                    )
                 }))
             },
             result = &mut work => result,
@@ -375,6 +460,9 @@ pub(super) async fn read_clone_output(
         let count = reader.read(&mut buffer[..]).await?;
         if count == 0 {
             break;
+        }
+        if let Some(activity) = &live.activity {
+            activity.store(activity_now_millis(), std::sync::atomic::Ordering::Relaxed);
         }
         let head = count.min(prefix_limit.saturating_sub(prefix.len()));
         prefix.extend_from_slice(&buffer[..head]);

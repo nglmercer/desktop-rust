@@ -95,7 +95,10 @@ describe('WebSocket clone destination validation', () => {
         expect(screen.getByText(messages[state])).toBeTruthy()
       )
       expect(view.button.getAttribute('aria-disabled')).toBe('true')
-      expect(status).toHaveBeenCalledWith(`/tmp/${state}`)
+      expect(status).toHaveBeenCalledWith(
+        `/tmp/${state}`,
+        'https://example.com/owner/repository.git'
+      )
       expect(view.dispatcher.clone).not.toHaveBeenCalled()
     })
   }
@@ -130,7 +133,12 @@ describe('WebSocket clone destination validation', () => {
     fireEvent.change(view.input, { target: { value: '/tmp/old' } })
     await waitFor(() => expect(finishOld).toBeTypeOf('function'))
     fireEvent.change(view.input, { target: { value: '/tmp/new' } })
-    await waitFor(() => expect(status).toHaveBeenCalledWith('/tmp/new'))
+    await waitFor(() =>
+      expect(status).toHaveBeenCalledWith(
+        '/tmp/new',
+        'https://example.com/owner/repository.git'
+      )
+    )
     await waitFor(() =>
       expect(view.button.getAttribute('aria-disabled')).toBeNull()
     )
@@ -147,7 +155,12 @@ describe('WebSocket clone destination validation', () => {
       expect(view.button.getAttribute('aria-disabled')).toBeNull()
     )
     fireEvent.change(view.input, { target: { value: '/tmp/empty' } })
-    await waitFor(() => expect(status).toHaveBeenCalledWith('/tmp/empty'))
+    await waitFor(() =>
+      expect(status).toHaveBeenCalledWith(
+        '/tmp/empty',
+        'https://example.com/owner/repository.git'
+      )
+    )
     fireEvent.click(view.button)
     await waitFor(() =>
       expect(view.dispatcher.clone).toHaveBeenCalledWith(
@@ -159,5 +172,30 @@ describe('WebSocket clone destination validation', () => {
     expect(
       status.mock.calls.filter(([path]) => path === '/tmp/empty').length
     ).toBeGreaterThanOrEqual(3)
+  })
+
+  it('allows cloning into a folder that already clones the entered URL', async () => {
+    status.mockResolvedValue('existing_clone')
+    const view = renderDialog()
+    await waitFor(() =>
+      expect(view.button.getAttribute('aria-disabled')).toBeNull()
+    )
+    fireEvent.change(view.input, { target: { value: '/tmp/existing' } })
+    await waitFor(() =>
+      expect(status).toHaveBeenCalledWith(
+        '/tmp/existing',
+        'https://example.com/owner/repository.git'
+      )
+    )
+    expect(screen.queryByText(messages.not_empty)).toBeNull()
+    expect(view.button.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(view.button)
+    await waitFor(() =>
+      expect(view.dispatcher.clone).toHaveBeenCalledWith(
+        'https://example.com/owner/repository.git',
+        '/tmp/existing',
+        { defaultBranch: undefined }
+      )
+    )
   })
 })

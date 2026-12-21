@@ -228,6 +228,8 @@ pub(super) enum ManagementOperation {
     },
     CloneDestinationStatus {
         path: desktop_core::GitPath,
+        #[serde(default)]
+        url: Option<String>,
     },
     CanonicalMutationPath {
         path: desktop_core::GitPath,

@@ -196,8 +196,8 @@ describe('OAuth API integration', () => {
         assert.deepStrictEqual(
           url.searchParams.get('scope')?.split(' '),
           shortLived && supportsRefresh
-            ? ['repo', 'user', 'workflow', 'offline_access']
-            : ['repo', 'user', 'workflow']
+            ? ['repo', 'user', 'workflow', 'read:org', 'offline_access']
+            : ['repo', 'user', 'workflow', 'read:org']
         )
         assert.strictEqual(url.hostname, htmlHost)
       })
@@ -435,6 +435,7 @@ describe('OAuth sign-in integration', { timeout: 10_000 }, () => {
       'repo',
       'user',
       'workflow',
+      'read:org',
     ])
   })
 

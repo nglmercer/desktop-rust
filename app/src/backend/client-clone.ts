@@ -27,25 +27,32 @@ export class CloneBackend {
   ) {}
 
   async cloneDestinationStatus(
-    path: string
+    path: string,
+    url?: string
   ): Promise<
     | 'missing'
     | 'empty'
     | 'not_empty'
+    | 'existing_clone'
     | 'not_directory'
     | 'dangling_symlink'
     | 'unreadable'
   > {
+    const urlField = url === undefined ? {} : { url }
     const value =
       this.transportKind() === 'wry'
         ? await this.requestFn('git_info', {
-            operation: { type: 'clone_destination_status', path },
+            operation: { type: 'clone_destination_status', path, ...urlField },
           })
-        : await this.requestFn('clone_destination_status', { path })
+        : await this.requestFn('clone_destination_status', {
+            path,
+            ...urlField,
+          })
     if (
       value !== 'missing' &&
       value !== 'empty' &&
       value !== 'not_empty' &&
+      value !== 'existing_clone' &&
       value !== 'not_directory' &&
       value !== 'dangling_symlink' &&
       value !== 'unreadable'

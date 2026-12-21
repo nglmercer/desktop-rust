@@ -7,7 +7,10 @@ use tokio::process::Command;
 mod execution;
 
 pub(crate) use execution::ProcessGroup;
-use execution::{LiveOutput, OutputSlice, run_command, run_command_inner};
+use execution::{
+    LiveOutput, OutputSlice, activity_now_millis, run_command, run_command_inner,
+    run_command_inner_with_timeout,
+};
 #[cfg(test)]
 use execution::{read_bounded, read_clone_output};
 
@@ -248,8 +251,25 @@ async fn run_clone_inner(
         clone_progress: true,
         emit_clone_progress,
         extra_redactions: Vec::new(),
+        activity: Some(std::sync::Arc::new(std::sync::atomic::AtomicU64::new(
+            activity_now_millis(),
+        ))),
     });
-    run_command_inner(
+    // Bound stalls at the transport layer (low-speed abort for transfers
+    // that crawl; connect timeout where the Git/curl stack honors it).
+    // The stall watchdog in the command runner bounds the case neither
+    // covers — a SYN blackholed before any output — and the process
+    // deadline matches the renderer's one-hour clone budget instead of
+    // the 120-second plumbing backstop.
+    command.args([
+        "-c",
+        "http.connectTimeout=20",
+        "-c",
+        "http.lowSpeedLimit=1024",
+        "-c",
+        "http.lowSpeedTime=30",
+    ]);
+    run_command_inner_with_timeout(
         path,
         command,
         args,
@@ -259,6 +279,7 @@ async fn run_clone_inner(
         None,
         None,
         live,
+        Duration::from_secs(3600),
     )
     .await
 }
@@ -590,6 +611,7 @@ pub(crate) async fn run_assisted_private_commit(
         clone_progress: false,
         emit_clone_progress: false,
         extra_redactions: Vec::new(),
+        activity: None,
     });
     let work = Box::pin(run_command_inner(
         path,
@@ -673,6 +695,7 @@ pub(crate) async fn run_commit_with_index(
                 clone_progress: false,
                 emit_clone_progress: false,
                 extra_redactions: Vec::new(),
+                activity: None,
             });
     #[cfg(unix)]
     let proxy_args = proxy.as_ref().map(|proxy| {
@@ -1006,6 +1029,7 @@ async fn run_bound_remote_operation(
             clone_progress: false,
             emit_clone_progress: false,
             extra_redactions: proxy_redactions.clone(),
+            activity: None,
         })
     } else {
         None
@@ -1124,6 +1148,7 @@ fn local_operation_live_output() -> Option<LiveOutput> {
         clone_progress: false,
         emit_clone_progress: false,
         extra_redactions: Vec::new(),
+        activity: None,
     })
 }
 

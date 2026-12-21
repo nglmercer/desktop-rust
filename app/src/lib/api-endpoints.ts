@@ -17,8 +17,15 @@ import {
   hasDotComAPIEndpointOverride,
 } from './api-endpoint-config'
 
-/** The OAuth scopes we want to request */
-const oauthScopes = ['repo', 'user', 'workflow']
+/**
+ * The OAuth scopes we want to request. `read:org` is required to see
+ * repositories owned by organizations whose membership is private:
+ * without it, `/user/orgs` lists only public memberships and
+ * `/user/repos?affiliation=organization_member` returns nothing for
+ * those organizations, even though the same token can open their
+ * public repositories directly.
+ */
+const oauthScopes = ['repo', 'user', 'workflow', 'read:org']
 
 /**
  * Map a repository's URL to the endpoint associated with it. For example:

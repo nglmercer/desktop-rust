@@ -87,6 +87,7 @@ async fn clone_progress_never_forwards_split_proxy_credentials() {
         clone_progress: true,
         emit_clone_progress: true,
         extra_redactions: Vec::new(),
+        activity: None,
     };
     let (mut writer, reader) = tokio::io::duplex(8);
     let producer = tokio::spawn(async move {
@@ -130,6 +131,7 @@ async fn clone_progress_filters_secrets_and_duplicate_bursts() {
         clone_progress: true,
         emit_clone_progress: true,
         extra_redactions: Vec::new(),
+        activity: None,
     };
     let mut raw =
         b"fatal: https://user:SECRET@example.invalid/\nremote: Receiving objects: 25% SECRET\r"

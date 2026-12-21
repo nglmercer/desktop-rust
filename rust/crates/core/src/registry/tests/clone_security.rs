@@ -819,3 +819,123 @@ async fn clone_rejects_rewritten_external_helpers_even_with_allowlist() {
             .is_ok()
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn clone_imports_existing_clone_and_repairs_partial_clone() {
+    use std::process::Command;
+    const CHILD: &str = "DESKTOP_TEST_CLONE_IMPORT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let fixture = RegistryFixture::new();
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "registry::tests::clone_imports_existing_clone_and_repairs_partial_clone",
+                "--nocapture",
+            ])
+            .env(CHILD, &fixture.directory)
+            .env("HOME", &fixture.directory)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                fixture.directory.join("missing-config"),
+            )
+            .env("GIT_ALLOW_PROTOCOL", "file")
+            .env_remove("GIT_CONFIG_COUNT")
+            .env_remove("GIT_CONFIG_PARAMETERS")
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        return;
+    }
+    let root = PathBuf::from(std::env::var_os(CHILD).unwrap());
+    let git = |dir: &Path, arguments: &[&str]| {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    let run = |arguments: &[&str]| {
+        let output = Command::new("git").args(arguments).output().unwrap();
+        assert!(
+            output.status.success(),
+            "git failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+
+    let source = root.join("source");
+    fs::create_dir(&source).unwrap();
+    git(&source, &["init", "-q", "-b", "main"]);
+    git(&source, &["config", "user.name", "Test"]);
+    git(&source, &["config", "user.email", "test@example.invalid"]);
+    git(&source, &["config", "commit.gpgsign", "false"]);
+    fs::write(source.join("file"), "initial\n").unwrap();
+    git(&source, &["add", "file"]);
+    git(&source, &["commit", "-qm", "initial"]);
+    let url = source.to_str().unwrap().to_owned();
+
+    // A complete clone already at the destination is imported as-is.
+    let dest = root.join("dest");
+    run(&["clone", "-q", &url, dest.to_str().unwrap()]);
+    let repository = clone_repository_with_options(&url, &dest, CloneOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        repository.path(),
+        crate::display_canonical(dest.canonicalize().unwrap())
+    );
+    assert_eq!(fs::read_to_string(dest.join("file")).unwrap(), "initial\n");
+
+    // A partial clone (origin set, nothing fetched) is repaired.
+    let partial = root.join("partial");
+    fs::create_dir(&partial).unwrap();
+    git(&partial, &["init", "-q", "-b", "main"]);
+    git(&partial, &["remote", "add", "origin", &url]);
+    let repository = clone_repository_with_options(&url, &partial, CloneOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        repository.path(),
+        crate::display_canonical(partial.canonicalize().unwrap())
+    );
+    assert_eq!(
+        fs::read_to_string(partial.join("file")).unwrap(),
+        "initial\n"
+    );
+
+    // A complete clone of a different repository is left untouched.
+    let other = root.join("other");
+    fs::create_dir(&other).unwrap();
+    git(&other, &["init", "-q", "-b", "main"]);
+    git(&other, &["config", "user.name", "Test"]);
+    git(&other, &["config", "user.email", "test@example.invalid"]);
+    git(&other, &["config", "commit.gpgsign", "false"]);
+    fs::write(other.join("other-file"), "other\n").unwrap();
+    git(&other, &["add", "other-file"]);
+    git(&other, &["commit", "-qm", "other"]);
+    assert!(
+        clone_repository_with_options(&url, &dest, CloneOptions::default())
+            .await
+            .is_ok()
+    );
+    assert!(
+        clone_repository_with_options(other.to_str().unwrap(), &dest, CloneOptions::default())
+            .await
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(dest.join("file")).unwrap(), "initial\n");
+}
