@@ -169,6 +169,26 @@ impl Repository {
             self.renderer_fast_forward_review(request).await? == basis,
             "Tracking branches changed; refresh before updating"
         );
+        // Git refuses to fetch into a branch checked out in a linked
+        // worktree (fatal, exit 128), which would fail the whole batch
+        // and surface as a spurious error on every refresh. Those
+        // branches cannot be updated this way by construction, so skip
+        // them and still advance the remaining branches.
+        let linked_branches: HashSet<String> = self
+            .worktree_records()
+            .await?
+            .into_iter()
+            .filter(|worktree| !worktree.main)
+            .filter_map(|worktree| worktree.branch)
+            .collect();
+        let branches: Vec<_> = request
+            .branches
+            .iter()
+            .filter(|branch| !linked_branches.contains(&branch.reference))
+            .collect();
+        if branches.is_empty() {
+            return Ok(json!({"code": 0}));
+        }
         let mut command = args(&[
             "fetch",
             ".",
@@ -179,8 +199,7 @@ impl Repository {
             command.extend(args(&["--recurse-submodules=no"]));
         }
         command.extend(args(&["--stdin"]));
-        let input = request
-            .branches
+        let input = branches
             .iter()
             .map(|branch| format!("{}:{}\n", branch.upstream_ref, branch.reference))
             .collect::<String>()
@@ -409,13 +428,57 @@ mod tests {
         let preview = repo.renderer_fast_forward_preview(&request).await.unwrap();
         let result = repo
             .renderer_fast_forward(&request, preview["basis"].as_str().unwrap())
-            .await;
-        if let Ok(value) = result {
-            assert_eq!(value["code"], 1);
-        }
+            .await
+            .unwrap();
+        // The only candidate is checked out in the linked worktree, so
+        // it is skipped instead of failing the batch with Git's fatal
+        // refusing-to-fetch-into-checked-out-branch error.
+        assert_eq!(result["code"], 0);
         assert_eq!(
             f.git(&["rev-parse", "refs/heads/tracking"]),
             request.branches[0].sha
+        );
+        f.git(&["worktree", "remove", linked.to_str().unwrap()]);
+    }
+    #[tokio::test]
+    async fn linked_worktree_branch_does_not_block_other_fast_forwards() {
+        let (f, branch) = Fixture::new();
+        f.git(&["branch", "other", &branch.sha]);
+        f.git(&["config", "branch.other.remote", "origin"]);
+        f.git(&["config", "branch.other.merge", "refs/heads/topic"]);
+        let other = RendererTrackingBranch {
+            reference: "refs/heads/other".into(),
+            sha: branch.sha.clone(),
+            upstream_ref: branch.upstream_ref.clone(),
+            upstream_sha: branch.upstream_sha.clone(),
+        };
+        let linked =
+            std::env::temp_dir().join(format!("desktop-ff-linked-mixed-{}", uuid::Uuid::new_v4()));
+        f.git(&[
+            "worktree",
+            "add",
+            "-q",
+            linked.to_str().unwrap(),
+            "tracking",
+        ]);
+        let request = RendererFastForwardRequest {
+            branches: vec![branch.clone(), other],
+            recurse_submodules: false,
+        };
+        let repo = Repository::open(&f.0).await.unwrap();
+        let preview = repo.renderer_fast_forward_preview(&request).await.unwrap();
+        let result = repo
+            .renderer_fast_forward(&request, preview["basis"].as_str().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(result["code"], 0);
+        assert_eq!(
+            f.git(&["rev-parse", "refs/heads/tracking"]),
+            request.branches[0].sha
+        );
+        assert_eq!(
+            f.git(&["rev-parse", "refs/heads/other"]),
+            request.branches[1].upstream_sha
         );
         f.git(&["worktree", "remove", linked.to_str().unwrap()]);
     }
