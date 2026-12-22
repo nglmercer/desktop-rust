@@ -1551,7 +1551,10 @@ pub use clone::{
     clone_repository_with_options, recover_selected_clone, recover_selected_clone_with_staging,
 };
 #[cfg(test)]
-use clone::{canonical_clone_candidate, ensure_ordinary_clone_destination};
+use clone::{
+    canonical_clone_candidate, clear_partial_clone, clone_failure_is_retryable,
+    ensure_ordinary_clone_destination,
+};
 #[cfg(all(test, any(target_os = "linux", target_os = "android")))]
 use clone::{
     clone_repository_selected_unavailable_implementation,

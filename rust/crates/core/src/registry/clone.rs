@@ -640,38 +640,57 @@ pub async fn clone_repository_with_options(
     }
     command.extend(args(&["--", url]));
     command.push(destination.as_os_str().to_owned());
-    let output = match &options.account {
-        Some(account) => {
-            #[cfg(unix)]
-            {
-                crate::git_credentials::clone::clone_with_account(
+    // A connection that is blackholed partway (SYN dropped, route flap)
+    // fails the first attempt while a fresh connection usually succeeds;
+    // GitHub connection errors are transient per-flow on such networks.
+    // Retry exactly once, and only when the failed attempt left nothing
+    // behind but the partial clone Git itself created (a lone `.git`
+    // directory): anything else may contain the caller's files and is
+    // never deleted to make room for a retry.
+    let mut attempt = 0;
+    let output = loop {
+        attempt += 1;
+        let result = match &options.account {
+            Some(account) => {
+                #[cfg(unix)]
+                {
+                    crate::git_credentials::clone::clone_with_account(
+                        parent,
+                        url,
+                        &command,
+                        account,
+                        options.default_branch.as_deref(),
+                        options.report_progress,
+                        options.proxy.as_ref(),
+                    )
+                    .await
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = account;
+                    bail!("Selected-account clone is unavailable on this platform")
+                }
+            }
+            None => {
+                process::run_clone_with_transport(
                     parent,
-                    url,
                     &command,
-                    account,
-                    options.default_branch.as_deref(),
                     options.report_progress,
                     options.proxy.as_ref(),
+                    options.allow_protocol.as_deref(),
+                    options.config_parameters.as_deref(),
                 )
-                .await?
+                .await
             }
-            #[cfg(not(unix))]
-            {
-                let _ = account;
-                bail!("Selected-account clone is unavailable on this platform")
-            }
+        };
+        let retryable = match &result {
+            Ok(output) => output.code != 0 && clone_failure_is_retryable(output),
+            Err(error) => error.to_string().contains("Clone stalled"),
+        };
+        if retryable && attempt == 1 && clear_partial_clone(&destination) {
+            continue;
         }
-        None => {
-            process::run_clone_with_transport(
-                parent,
-                &command,
-                options.report_progress,
-                options.proxy.as_ref(),
-                options.allow_protocol.as_deref(),
-                options.config_parameters.as_deref(),
-            )
-            .await?
-        }
+        break result?;
     };
     if output.code != 0 {
         bail!("{}", clone_failure_message(&output));
@@ -825,6 +844,41 @@ pub(super) fn ensure_ordinary_clone_destination(
 
 /// Clone output may contain raw URLs (including credentials added by a Git
 /// rewrite) or remote-controlled text. Only fixed descriptions cross the API.
+/// Connection-level clone failures that a fresh attempt can plausibly
+/// succeed past (dropped SYN, route flap, remote disconnect). Auth,
+/// not-found, and configuration failures are deterministic: retrying
+/// them would only waste the attempt budget.
+pub(crate) fn clone_failure_is_retryable(output: &process::RawOutput) -> bool {
+    matches!(
+        crate::fetch_error::classify(&output.stderr, &output.stdout, None),
+        Some(
+            "host_connect_timeout"
+                | "host_down"
+                | "host_resolution_failed"
+                | "remote_disconnection"
+        )
+    )
+}
+
+/// Remove a destination consisting solely of the `.git` directory a
+/// failed clone attempt created, so the retry starts from the absent
+/// state `prepare_destination` accepts. Returns false (and removes
+/// nothing) when the destination holds anything else. A destination
+/// Git already cleaned up counts as clear.
+pub(crate) fn clear_partial_clone(destination: &Path) -> bool {
+    let Ok(mut entries) = std::fs::read_dir(destination) else {
+        return !destination.exists();
+    };
+    let Some(first) = entries.next() else {
+        return true;
+    };
+    let Ok(first) = first else { return false };
+    if first.file_name() != ".git" || entries.next().is_some() {
+        return false;
+    }
+    std::fs::remove_dir_all(destination).is_ok()
+}
+
 pub(crate) fn clone_failure_message(output: &process::RawOutput) -> &'static str {
     match crate::fetch_error::classify(&output.stderr, &output.stdout, None) {
         Some(

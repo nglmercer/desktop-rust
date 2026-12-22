@@ -939,3 +939,58 @@ async fn clone_imports_existing_clone_and_repairs_partial_clone() {
     );
     assert_eq!(fs::read_to_string(dest.join("file")).unwrap(), "initial\n");
 }
+
+#[test]
+fn clone_retry_clears_only_a_lone_partial_git_directory() {
+    let fixture = RegistryFixture::new();
+    let partial = fixture.directory.join("partial");
+    fs::create_dir_all(partial.join(".git/objects")).unwrap();
+    assert!(clear_partial_clone(&partial));
+    assert!(!partial.exists());
+
+    // Caller files are never removed to make room for a retry.
+    let occupied = fixture.directory.join("occupied");
+    fs::create_dir_all(occupied.join(".git")).unwrap();
+    fs::write(occupied.join("keep.txt"), "keep\n").unwrap();
+    assert!(!clear_partial_clone(&occupied));
+    assert_eq!(
+        fs::read_to_string(occupied.join("keep.txt")).unwrap(),
+        "keep\n"
+    );
+
+    let plain = fixture.directory.join("plain");
+    fs::create_dir(&plain).unwrap();
+    fs::write(plain.join("keep.txt"), "keep\n").unwrap();
+    assert!(!clear_partial_clone(&plain));
+    assert!(plain.join("keep.txt").exists());
+
+    assert!(clear_partial_clone(&fixture.directory.join("missing")));
+    let empty = fixture.directory.join("empty");
+    fs::create_dir(&empty).unwrap();
+    assert!(clear_partial_clone(&empty));
+    assert!(empty.is_dir());
+}
+
+#[test]
+fn clone_retry_only_repeats_connection_failures() {
+    let output = |stderr: &str| process::RawOutput {
+        code: 128,
+        stdout: Vec::new(),
+        stderr: stderr.as_bytes().to_vec(),
+    };
+    assert!(clone_failure_is_retryable(&output(
+        "fatal: unable to access 'https://example.com/repo.git/': Failed to connect to example.com port 443 after 20001 ms: Connection timed out"
+    )));
+    assert!(clone_failure_is_retryable(&output(
+        "fatal: unable to access 'https://example.com': Failed to connect to example.com: Host is down"
+    )));
+    assert!(!clone_failure_is_retryable(&output(
+        "fatal: Authentication failed for 'https://example.com/repo'"
+    )));
+    assert!(!clone_failure_is_retryable(&output(
+        "fatal: repository 'https://example.com/nope' not found"
+    )));
+    assert!(!clone_failure_is_retryable(&output(
+        "fatal: something else"
+    )));
+}
